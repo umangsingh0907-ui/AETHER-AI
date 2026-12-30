@@ -189,8 +189,6 @@ let researchMode=true
 let brief=null
 let loading=false
 let reportStatus=''
-const topicExamples=['Solid-state batteries','AI in education','Solar cell efficiency']
-const opportunityExamples=['AI hackathons','Python internships','STEM scholarships']
 
 function switchView(view){
   researchMode=view==='research'
@@ -198,25 +196,15 @@ function switchView(view){
   el('preferences').hidden=researchMode
   el('headline').replaceChildren(researchMode?'Ask a ':'Find your ',node('em',researchMode?'deeper question.':'next move.'))
   el('intro').textContent=researchMode?'Deep Research Analyst · Explore papers and web sources in one cited brief.':'Explore hackathons, internships and scholarships that fit your skills.'
-  el('query').placeholder=researchMode?'What’s new in solid-state batteries?':'Find beginner-friendly AI hackathons in India…'
+  el('query').placeholder=researchMode?'Ask a question or enter a topic':'Search opportunities'
   el('query').setAttribute('aria-label',researchMode?'Research question':'Search opportunities')
   el('query').value=researchMode?brief?.question||'':''
-  el('suggestions').replaceChildren()
-  for(const example of researchMode?topicExamples:opportunityExamples){
-    const button=node('button',example)
-    button.onclick=()=>{
-      if(loading)return
-      el('query').value=example
-      el('search').requestSubmit()
-    }
-    el('suggestions').append(button)
-  }
   el('status').textContent=''
   render()
 }
 
 function terms(text){
-  return new Set([...words(text.replace(/-/g,' '))].filter(t=>!stop.has(t)&&!['what','why','how','new','latest','using','research','which','was','into','also','were','its','than','been','more'].includes(t)).map(t=>t.replace(/([a-z]{3,})ies$/,'$1y').replace(/([a-z]{3,})s$/,'$1')))
+  return new Set((text.toLowerCase().match(/[\p{L}\p{M}\d]+/gu)||[]).filter(t=>!stop.has(t)&&!['what','why','how','new','latest','using','research','which','was','into','also','were','its','than','been','more'].includes(t)).map(t=>t.replace(/([a-z]{3,})ies$/,'$1y').replace(/([a-z]{3,})s$/,'$1')))
 }
 function overlap(a,b){
   let common=0
@@ -224,9 +212,97 @@ function overlap(a,b){
   return common/Math.sqrt((a.size||1)*(b.size||1))
 }
 
+const ratingKey='aether-research-ratings-v1'
+const ratings=new Map(JSON.parse(localStorage.getItem(ratingKey)||'[]'))
+
+function evidenceFeatures(candidate,source){
+  const text=candidate.quote
+  return [
+    Number(source.source.includes('openalex')),
+    Number(source.source.includes('wikipedia')),
+    Number(/\d/.test(text)),
+    Number(/\b(however|but|despite|limitations?|challenges?|risks?)\b/i.test(text)),
+    Number(/\b(review|overview|discussed|explored|future directions)\b/i.test(text)),
+    text.length/320,
+    candidate.relevance
+  ]
+}
+
+// Fit a small regularised logistic ranker from local ratings, including edits and undo.
+function fitPreferences(){
+  const examples=Array.from(ratings.values())
+  if(!examples.length)return ()=>1
+  const weights=examples[0].features.map(()=>0)
+  const dot=x=>weights.reduce((sum,w,i)=>sum+w*x[i],0)
+  let bias=0
+  for(let epoch=0;epoch<60;epoch++){
+    const gradient=weights.map(w=>-.04*w)
+    let biasStep=0
+    for(const {features,target} of examples){
+      const prediction=1/(1+Math.exp(-bias-dot(features)))
+      const step=(target-prediction)/examples.length
+      biasStep+=step
+      features.forEach((x,i)=>gradient[i]+=step*x)
+    }
+    bias+=.35*biasStep
+    gradient.forEach((g,i)=>weights[i]+=.35*g)
+  }
+  return features=>Math.exp(.75*Math.tanh(dot(features)))
+}
+
+function ratingControls(finding,panel){
+  const controls=node('div','')
+  controls.className='votes'
+  for(const [label,target] of [['Useful',1],['Not useful',0]]){
+    const button=node('button',label)
+    button.setAttribute('aria-pressed',String(ratings.get(finding.id)?.target===target))
+    button.onclick=()=>{
+      const remove=ratings.get(finding.id)?.target===target
+      ratings.delete(finding.id)
+      if(!remove) ratings.set(finding.id,{features:finding.features,target})
+      if(ratings.size>200)ratings.delete(ratings.keys().next().value)
+      localStorage.setItem(ratingKey,JSON.stringify([...ratings]))
+      for(const child of controls.children)child.setAttribute('aria-pressed',String(!remove&&child===button))
+      panel.querySelector('.training').textContent=trainingSummary()
+    }
+    controls.append(button)
+  }
+  return controls
+}
+
+function trainingSummary(){
+  return ratings.size+' / 200 ratings saved in this browser. Re-rank now or run another search to apply them.'
+}
+
+// Passage scorer trained by train.mjs. Keep features in sync via the training command.
+const passageWeights=[0.905353,0.472739,0.473683,1.028671,0.377616,0.9417,-0.909414,-1.126616,-0.840513,-1.166874,0.36823]
+function passageFeatures(text){
+  const patterns=[
+    /\b(because|due to|therefore|causes?|leads? to|results? in|by reducing|by increasing|allows?|enables?|prevents?)\b/i,
+    /\b(compared|whereas|unlike|rather than|relative to|higher|lower|fewer|more than|less than|versus|instead of)\b/i,
+    /\b(defined as|refers to|means|consists of|is a|is the|uses? a|converts?|measures?)\b/i,
+    /\b(observed|measured|detected|increased|decreased|reduced|found|estimated|recorded|declined|showed|revealed)\b/i,
+    /\b(sample|participants|experiment|trial|survey of|cohort|dataset|patients|respondents|sampled)\b/i,
+    /\b(limited by|uncertain|depends on|cannot|only when|may fail|difficult|insufficient|restricted to|does not)\b/i,
+    /\b(this|our|the) (paper|work|article|chapter|report|review|study|column|section|guide)\b/i,
+    /\b(discussed|explored|introduces|presents?|outlined|provides an overview|aims|will examine|reviews?|is based on|focuses on|describes)\b/i,
+    /\b(important|significant|essential|exciting|interesting|potential|promising|future directions|various)\b/i,
+    /\b(click|discover|learn more|read more|best|buy|sign up|download|contact us)\b/i,
+    /\d+(\.\d+)?\s*(%|km|kg|hours?|days?|years?|cycles?|times|degrees?|million|billion)/i
+  ]
+  return patterns.map(pattern=>Number(pattern.test(text)))
+}
+function passageWeight(text){
+  const inputs=passageFeatures(text)
+  const score=passageWeights.reduce((sum,w,i)=>sum+w*inputs[i],0)
+  return Math.exp(1.3*Math.tanh(score/2))
+}
+
 // Query-biased TextRank selects representative excerpts from different sources.
 function analyse(question,sources){
   const topic=terms(question)
+  const asksHow=/^\s*(how|why)\b/i.test(question)
+  const explains=c=>/\b(because|due to|through|via|by|allows?|enables?|causes?|prevent[st]?|results? in|mechanism|reduces?|reducing)\b/i.test(c.quote)
   const candidates=[]
   sources.forEach((source,index)=>{
     const text=source.description.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/^#{1,6} .*$/gm,'').replace(/[#*_]+/g,' ').replace(/\s+/g,' ')
@@ -237,7 +313,8 @@ function analyse(question,sources){
       if(!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduces?|improves?|increases?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
       const vector=terms(quote)
       const relevance=overlap(vector,topic)
-      if(relevance>0) candidates.push({index,quote,vector,relevance})
+      const matches=[...topic].filter(t=>vector.has(t)).length
+      if(matches>=Math.min(2,topic.size) && relevance>0) candidates.push({index,quote,vector,relevance})
     }
   })
   const edges=candidates.map((a,i)=>candidates.map((b,j)=>i===j?0:overlap(a.vector,b.vector)))
@@ -247,15 +324,21 @@ function analyse(question,sources){
     scores=candidates.map((c,i)=>.35*c.relevance+.65*edges[i].reduce((sum,w,j)=>sum+w*scores[j]/totals[j],0))
   }
   const chosen=[]
+  const preference=fitPreferences()
   const ranked=candidates.map((c,i)=>{
     const source=sources[c.index]
     const weight=source.source.includes('openalex')?1.6:source.source.includes('wikipedia')?1.3:1
-    return {...c,score:scores[i]*weight}
-  }).sort((a,b)=>b.score-a.score)
+    const id=JSON.stringify([question.toLowerCase(),source.url,c.quote])
+    const features=evidenceFeatures(c,source)
+    const vote=ratings.get(id)?.target
+    const score=scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)
+    return {...c,id,features,vote,score}
+  }).filter(c=>c.vote!==0).sort((a,b)=>(b.vote||0)-(a.vote||0)||b.score-a.score)
   const angles=[
+    ['Explanation',c=>asksHow&&explains(c)],
     ['Background',c=>sources[c.index].source.includes('wikipedia')],
     ['Research finding',c=>sources[c.index].source.includes('openalex')],
-    ['Limitations',c=>/\b(challenge|limitation|barrier|however|despite|difficult|cost|risk|drawback|obstacle|problem)/i.test(c.quote)],
+    ['Limitations',c=>/\b(challenge|limitation|barrier|however|despite|difficult|risk|drawback|obstacle|problem)/i.test(c.quote)],
     ['Evidence',c=>/\d+(\.\d+)?\s*(%|times|years|fold|cycles|million|billion)/i.test(c.quote)],
     ['Further context',()=>true],
     ['Related finding',()=>true]
@@ -295,14 +378,34 @@ function renderReport(){
   const providers=[...new Set(sources.flatMap(s=>s.source.split(' + ')))]
   panel.append(node('p',providers.join('  ·  ')+'  ·  '+brief.time))
   const lines=['# '+question,'',brief.time,'','## Key excerpts','']
-  if(!findings.length) panel.append(node('p','No complete, relevant passages found. Review the sources below or narrow your question.'))
+  const training=node('p',trainingSummary())
+  training.className='training'
+  training.setAttribute('role','status')
+  const rerank=node('button','Re-rank findings')
+  rerank.onclick=()=>{
+    brief.findings=analyse(question,sources)
+    render()
+    el('report').scrollIntoView({block:'start'})
+  }
+  const reset=node('button','Clear research ratings')
+  reset.onclick=()=>{
+    if(!ratings.size||!confirm('Clear all research ratings in this browser?'))return
+    ratings.clear()
+    localStorage.removeItem(ratingKey)
+    rerank.click()
+  }
+  const tools=node('div','')
+  tools.className='votes'
+  tools.append(rerank,reset)
+  panel.append(training,tools)
+  if(!findings.length) panel.append(node('p','No matching passages remain. Review the sources below or refine your question.'))
   else panel.append(node('h3','Key evidence'))
   for(const finding of findings){
     const source=sources[finding.index]
     const ref='['+(finding.index+1)+']'
     const block=node('blockquote','“'+finding.quote+'” ')
     block.append(citation(source,ref+' '+new URL(source.url).hostname))
-    panel.append(node('h4',finding.angle),block)
+    panel.append(node('h4',finding.angle),block,ratingControls(finding,panel))
     lines.push(finding.angle,'> '+finding.quote+' '+ref,'')
   }
   const exportButton=node('button','Download brief ↓')

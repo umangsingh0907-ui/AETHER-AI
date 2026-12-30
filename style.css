@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;font-family:Inter,"Segoe UI",sans-serif;color:#f7f8ff;background:#080e20}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 24%,#23479380,transparent 58%),radial-gradient(ellipse at 10% 62%,#443a7126,transparent 50%)}
-header,nav,.brand,.heading,#search,#suggestions,.actions{display:flex;align-items:center}
+header,nav,.brand,.heading,#search,.actions{display:flex;align-items:center}
 header,.heading,.actions{justify-content:space-between}
 header{height:78px;padding:0 5%;border-bottom:1px solid #ffffff10;background:#080e2080}
 button,input{font:inherit;color:inherit}
@@ -32,8 +32,6 @@ input::placeholder{color:#afbfdf}
 #go,.primary{background:#ff9382;color:#251322;font-weight:600}
 #go{border-radius:15px;width:46px;height:46px;padding:0;font-size:25px}
 #go:hover,.primary:hover{background:#ffc2b8}
-#suggestions{margin-top:18px;justify-content:center;gap:9px;flex-wrap:wrap}
-#suggestions button{font-size:13px;color:#d3dfff;padding:8px 14px}
 h2{font-size:22px;letter-spacing:-.6px;font-weight:550}
 #mode{font-size:13px;color:#f0c6c3}
 #status{font-size:14px;margin-top:0}
@@ -66,7 +64,6 @@ header{height:auto;flex-wrap:wrap;padding:15px 4%;row-gap:10px}
 nav{order:3;width:100%;justify-content:center}
 #hero{padding:0 0 25px}
 #intro{font-size:15px}
-#suggestions button{font-size:12px;padding:7px 9px}
 h2{font-size:18px}
 #search{padding-left:14px}
 }
@@ -91,6 +88,10 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 .brief h2{font-size:clamp(24px,4vw,38px);margin:12px 0}
 blockquote{margin:20px 0;border-left:2px solid #749ffe;padding:0 0 0 16px;line-height:1.65;color:#e2ebff}
 blockquote a{font-size:14px;display:block;margin-top:6px}
+.brief .training{font-size:14px;color:#bfceee;margin:18px 0 10px}
+.brief .votes{margin-bottom:22px}
+.brief h4{color:#a5c8ff;margin-bottom:6px}
+.brief blockquote{margin:8px 0 12px}
 #results{scroll-margin-top:20px}
 @media(max-width:760px){
 header{height:auto;flex-wrap:wrap;padding:14px 4%;gap:10px}
