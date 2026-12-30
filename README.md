@@ -14,4 +14,6 @@ Choose **Connect Produck** and enter a [Produck API key](https://agentic.tryprod
 
 The server checks for the hosted MCP router's search and execute tools. It attempts to discover search routes for Exa and Tavily, run both searches and merge results by URL. Provider access may require separate credentials. Live searches send the query to external services.
 
-The sample search and planner have been browser-tested. Live provider calls are pending verification. Check deadlines and eligibility on the original listings.
+If the router rejects a tool request, Aether can retry through Produck REST and shows which steps used that fallback. A provider failure still allows the other provider's results to appear.
+
+The sample search and planner have been browser-tested. A live search for **AI hackathons** returned six Exa links and six Tavily links via MCP. Results vary and may include directories. Check deadlines and eligibility on the original listings.
