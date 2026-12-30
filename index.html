@@ -3,28 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aether AI · Opportunity explorer</title>
+<title>Aether AI · Deep Research Analyst</title>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
 </head>
 <body>
 <header>
 <a href="/" class="brand"><span class="logo">Λ</span>Aether <small>AI</small></a>
-<nav><button id="discover" class="active">Discover</button><button id="planner">My plan <span id="count">0</span></button></nav>
+<nav><button id="research" class="active">Research</button><button id="discover">Opportunities</button><button id="planner">My plan <span id="count">0</span></button></nav>
 <button id="connect">Connect Produck</button>
 </header>
 <main>
 <section id="hero">
 <canvas id="orb" width="900" height="440" aria-hidden="true"></canvas>
-<h1>Find your <em>next move.</em></h1>
-<p id="intro">Explore hackathons, internships and scholarships that fit your skills.</p>
+<h1 id="headline">Ask a <em>deeper question.</em></h1>
+<p id="intro">Deep Research Analyst · Explore papers and web sources in one cited brief.</p>
 <form id="search">
-<input id="query" maxlength="400" aria-label="Search opportunities" placeholder="Find beginner-friendly AI hackathons in India…" required>
+<input id="query" maxlength="380" aria-label="Research question" placeholder="What’s new in solid-state batteries?" required>
 <button id="go" aria-label="Search">↑</button>
 </form>
-<div id="suggestions"><button>AI hackathons</button><button>Python internships</button><button>STEM scholarships</button></div>
+<div id="suggestions"></div>
+<details id="preferences" hidden>
+<summary id="profileTitle">Personalise my matches</summary>
+<form id="profile">
+<label>Skills & interests<input id="skills" maxlength="100" placeholder="Python, AI, design"></label>
+<label>Location<input id="location" maxlength="50" placeholder="India"></label>
+<label>Experience<select id="level"><option value="">Any level</option><option>Beginner</option><option>Advanced</option></select></label>
+<label>Format<select id="format"><option value="">Any format</option><option>Remote</option><option>In person</option></select></label>
+<button class="primary">Apply preferences</button>
+<button type="button" id="resetProfile">Reset preferences & feedback</button>
+</form>
+<p>Preferences and feedback stay in this browser. Only your search text goes to search providers.</p>
+</details>
 </section>
 <section id="results">
+<div id="report"></div>
+<div id="insight" hidden></div>
 <div class="heading"><h2 id="title">Explore opportunities</h2><span id="mode">Sample data</span></div>
 <p role="status" id="status"></p>
 <div id="cards"></div>

@@ -82,18 +82,103 @@ function findObjects(value,match) {
   return Object.values(value).flatMap(child=>findObjects(child,match))
 }
 
+// Only request page content for a URL returned by a recent search.
+const recentLinks = new Map()
+async function readPage(router,provider,url){
+  if(!(recentLinks.get(url)>Date.now())) throw Error('Produck needs a fresh search for this link')
+  const action=provider==='exa'?'contents':'extract'
+  const routes=await router.request('search','search',{provider,query:action},provider)
+  const route=findObjects(routes,v=>v.method==='POST' && v.path==='/'+action && (v.routeId||v.route_id))[0]
+  if(!route) throw Error('Produck page reader unavailable')
+  const body=provider==='exa'?{ids:[url],text:{maxCharacters:30000}}:{urls:[url],extract_depth:'basic'}
+  const response=await router.request('execute','call',{route_id:route.routeId||route.route_id,body},provider)
+  const page=findObjects(response,v=>v.url===url && (v.raw_content||v.text))[0]
+  if(!page) throw Error('Produck could not read this listing')
+  return {reader:provider,text:String(page.raw_content||page.text).slice(0,30000)}
+}
+
+function topicFrom(question){
+  const topic=question.replace(/[?!]/g,' ').split(/\s+/).filter(word=>
+    !/^(what|is|are|the|new|latest|recent|in|on|about|research|show|me|tell|how|does|do|why|can|a|an|please|explain|advances|developments|what's)$/i.test(word)
+  ).join(' ').trim()
+  return topic||question
+}
+
+async function references(router,provider,topic){
+  const papers=provider==='openalex'
+  const query=papers?'search works':'page summary'
+  const routes=await router.request('search','search',{provider,query},provider)
+  const options=findObjects(routes,v=>v.method==='GET' && v.path && (v.routeId||v.route_id))
+  const route=options.find(v=>papers?/\/works\/?$/.test(v.path):v.path==='/page/summary/{title}')
+  if(!route) throw Error('No matching route')
+  const title=topic.replace(/batteries$/i,'battery').replace(/ /g,'_')
+  const args={route_id:route.routeId||route.route_id}
+  if(papers) args.query={search:topic}
+  else args.path_params={title}
+  const data=await router.request('execute','call',args,provider)
+  const results=findObjects(data,v=>papers?typeof v.id==='string' && v.id.includes('openalex.org/W') && v.title:v.title && (v.key||v.pageid||v.extract))
+  const unique=new Map()
+  for(const work of results){
+    const url=papers?(work.doi||work.id):'https://en.wikipedia.org/wiki/'+encodeURIComponent(work.key||work.title)
+    if(!/^https:\/\/(doi\.org|openalex\.org|en\.wikipedia\.org)\//.test(url))continue
+    const abstract=[]
+    for(const [word,positions] of Object.entries(work.abstract_inverted_index||{})){
+      for(const position of positions) if(position>=0 && position<500) abstract[position]=word
+    }
+    const description=papers?abstract.join(' '):String(work.extract||work.excerpt||work.description||'').replace(/<[^>]+>/g,'')
+    unique.set(url,{title:work.title,url,source:provider,description,year:work.publication_year})
+  }
+  return [...unique.values()].slice(0,5)
+}
+
+async function research(router,provider,question){
+  const extra=provider==='exa'?'openalex':'wikipedia'
+  const topic=topicFrom(question)
+  const results=await Promise.allSettled([webSearch(router,provider,question),references(router,extra,topic)])
+  const hits=[]
+  const notes=[]
+  results.forEach((result,index)=>{
+    const name=index?extra:provider
+    if(result.status==='fulfilled' && result.value.length) hits.push(...result.value)
+    else {
+      const reason=result.reason?.message||'No matches'
+      notes.push(name+' · '+(/^(No matching route|No matches|Produck |Check your)/.test(reason)?reason:'Unavailable'))
+    }
+  })
+  if(!hits.length) throw Error('Produck '+notes.join(' / '))
+  for(const item of hits) item.notes=notes
+  return hits
+}
+
 export async function lookup(router,provider,query) {
+  if(query.startsWith('research:')) return research(router,provider,query.slice(9))
+  if(query.startsWith('verify-page:')){
+    const url=query.slice('verify-page:'.length)
+    router.pageRead ??= Promise.allSettled(['exa','tavily'].map(reader=>readPage(router,reader,url)))
+    const results=await router.pageRead
+    const pages=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
+    if(!pages.length) throw results[0].reason
+    return [{url,title:'Listing',source:provider,pages}]
+  }
+  return webSearch(router,provider,query)
+}
+
+async function webSearch(router,provider,query){
   const discovery = await router.request('search','search',{provider,query:'web search'},provider)
   const route = findObjects(discovery,v=>v.method?.toUpperCase?.()==='POST' && /^\/(v\d+\/)?search\/?$/.test(v.path) && (v.routeId||v.route_id))[0]
   if (!route) throw Error('Produck discovery found no matching search route')
-  const body = provider==='exa' ? {query,numResults:6,contents:{text:{maxCharacters:600}}} : {query,max_results:6}
+  const body = provider==='exa' ? {query,numResults:6,contents:{text:{maxCharacters:2400}}} : {query,max_results:6}
   const args = {route_id:route.routeId || route.route_id, body}
   const result = await router.request('execute','call',args,provider)
   const failure = findObjects(result,v=>Number(v.status || v.statusCode)>=400)[0]
   if (failure) throw Error('Produck execute returned HTTP '+Number(failure.status || failure.statusCode))
   const hits = findObjects(result,v=>typeof v.title==='string' && typeof v.url==='string' && /^https?:\/\//i.test(v.url))
   const unique = new Map(hits.map(hit=>[hit.url,hit]))
-  return [...unique.values()].slice(0,6).map(hit=>({title:hit.title,url:hit.url,description:String(hit.text||hit.content||'').slice(0,450),source:provider}))
+  for(const [link,expiry] of recentLinks) if(expiry<Date.now()) recentLinks.delete(link)
+  return [...unique.values()].slice(0,6).map(hit=>{
+    recentLinks.set(hit.url,Date.now()+30*60*1000)
+    return {title:hit.title,url:hit.url,description:String(hit.text||hit.content||'').slice(0,2500),source:provider}
+  })
 }
 
 
