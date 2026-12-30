@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether AI · Opportunity explorer</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+<a href="/" class="brand"><span class="logo">Λ</span>Aether <small>AI</small></a>
+<nav><button id="discover" class="active">Discover</button><button id="planner">My plan <span id="count">0</span></button></nav>
+<button id="connect">Connect Produck</button>
+</header>
+<main>
+<section id="hero">
+<canvas id="orb" width="900" height="440" aria-hidden="true"></canvas>
+<h1>Find your <em>next move.</em></h1>
+<p id="intro">Explore hackathons, internships and scholarships that fit your skills.</p>
+<form id="search">
+<input id="query" maxlength="400" aria-label="Search opportunities" placeholder="Find beginner-friendly AI hackathons in India…" required>
+<button id="go" aria-label="Search">↑</button>
+</form>
+<div id="suggestions"><button>AI hackathons</button><button>Python internships</button><button>STEM scholarships</button></div>
+</section>
+<section id="results">
+<div class="heading"><h2 id="title">Explore opportunities</h2><span id="mode">Sample data</span></div>
+<p role="status" id="status"></p>
+<div id="cards"></div>
+</section>
+</main>
+<dialog id="settings">
+<button id="close" aria-label="Close">×</button>
+<h2>Connect Produck</h2>
+<p>Use your <a href="https://agentic.tryproduck.com/quickstart" target="_blank" rel="noopener">Produck API key</a> to search live sources. The local server holds it in memory until you disconnect or stop the server.</p>
+<form id="auth">
+<input id="key" type="password" autocomplete="off" aria-label="Produck API key" placeholder="Produck API key" required>
+<button class="primary">Test connection</button>
+</form>
+<button id="disconnect" hidden>Disconnect</button>
+<p id="message" role="status"></p>
+</dialog>
+</body>
+</html>
