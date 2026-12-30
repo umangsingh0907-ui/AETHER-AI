@@ -90,6 +90,12 @@ blockquote{margin:20px 0;border-left:2px solid #749ffe;padding:0 0 0 16px;line-h
 blockquote a{font-size:14px;display:block;margin-top:6px}
 .brief .training{font-size:14px;color:#bfceee;margin:18px 0 10px}
 .brief .votes{margin-bottom:22px}
+.generated{border-left:3px solid #ff9382;background:#0b1632aa;padding:18px;border-radius:0 14px 14px 0}
+.generated p{font-size:17px;margin:10px 0 0;color:#eef3ff}
+.generated+.generated,.follow{margin-top:15px}
+.generated h3{margin:0 0 12px}
+.follow{display:flex;padding:8px 8px 8px 14px;border-radius:20px;background:#0e1933;border:1px solid #4b659a}
+.follow:focus-within{border-color:#b7d3ff}
 .brief h4{color:#a5c8ff;margin-bottom:6px}
 .brief blockquote{margin:8px 0 12px}
 #results{scroll-margin-top:20px}

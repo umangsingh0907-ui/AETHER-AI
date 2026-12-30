@@ -36,7 +36,8 @@ const server = createServer(async (req,res)=>{
     const {Router,lookup} = await import(integration.href)
     const router = new Router(req.url==='/connect' ? data.key?.trim()||key : key)
     if(!router.key) return send({error:'Connect Produck first.'},401)
-    await router.init()
+    const localAnswer=req.url==='/search' && typeof data.query==='string' && data.query.startsWith('answer:')
+    if(!localAnswer)await router.init()
     if(req.url==='/connect'){
       const token=randomUUID()
       sessions.delete(id)
@@ -45,7 +46,7 @@ const server = createServer(async (req,res)=>{
       return send({connected:true})
     }
     if(req.url!=='/search'||!data.query?.trim()) return send({},400)
-    const providers=['exa','tavily']
+    const providers=localAnswer?['local']:['exa','tavily']
     const results=await Promise.allSettled(providers.map(p=>lookup(router,p,data.query.slice(0,400))))
     const items=new Map()
     const warnings=[]

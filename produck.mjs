@@ -1,3 +1,63 @@
+import {spawn} from 'node:child_process'
+import {existsSync,statSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+import {randomUUID} from 'node:crypto'
+
+const root=fileURLToPath(new URL('.',import.meta.url))
+const contextCache=new Map()
+const modelReady=()=>statSync(new URL('./model/model.safetensors',import.meta.url),{throwIfNoEntry:false})?.size>1000000
+let generating=false
+
+function generate(question,passages){
+  const windows=process.platform==='win32'
+  const relative=windows?'Scripts/python.exe':'bin/python'
+  const python=process.env.AETHER_PYTHON||['.venv','../../work/ml']
+    .map(folder=>fileURLToPath(new URL(folder+'/'+relative,import.meta.url)))
+    .find(path=>existsSync(path))||(windows?'python.exe':'python3')
+  return new Promise((resolve,reject)=>{
+    const child=spawn(python,['language.py'],{
+      cwd:root,windowsHide:true,timeout:90000,
+      env:{...process.env,HF_HUB_OFFLINE:'1',TOKENIZERS_PARALLELISM:'false'}
+    })
+    let output=''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data',chunk=>{output+=chunk})
+    child.stderr.resume()
+    child.once('error',reject)
+    child.stdin.on('error',reject)
+    child.once('close',code=>{
+      if(code!==0)return reject(Error('Local model unavailable'))
+      try{resolve(JSON.parse(output))}catch{reject(Error('Invalid model output'))}
+    })
+    child.stdin.end(JSON.stringify({question,passages}))
+  })
+}
+
+function rememberEvidence(hits){
+  const now=Date.now()
+  for(const [id,entry] of contextCache) if(entry.until<now)contextCache.delete(id)
+  if(!modelReady())return
+  for(const hit of hits){
+    if(!hit.description)continue
+    hit.contextId=randomUUID()
+    contextCache.set(hit.contextId,{text:hit.description,until:now+1800000})
+  }
+  while(contextCache.size>500)contextCache.delete(contextCache.keys().next().value)
+}
+
+async function answerFromSources(query){
+  const {question,ids}=JSON.parse(query.slice('answer:'.length))
+  if(!Array.isArray(ids)||!ids.length||ids.length>3||typeof question!=='string')throw Error('Invalid answer request')
+  const passages=ids.map(id=>contextCache.get(id))
+  if(passages.some(item=>!item||item.until<Date.now()))throw Error('Evidence expired')
+  if(generating)throw Error('Model busy')
+  generating=true
+  try{
+    const answers=await generate(question,passages.map(item=>item.text))
+    return [{url:'local-answer',source:'Aether',answers}]
+  }finally{generating=false}
+}
+
 export class Router {
   constructor(key) {
     this.key = key
@@ -147,10 +207,15 @@ async function research(router,provider,question){
   })
   if(!hits.length) throw Error('Produck '+notes.join(' / '))
   for(const item of hits) item.notes=notes
+  rememberEvidence(hits)
   return hits
 }
 
 export async function lookup(router,provider,query) {
+  if(query.startsWith('answer:')){
+    router.answers??=answerFromSources(query)
+    return router.answers
+  }
   if(query.startsWith('research:')) return research(router,provider,query.slice(9))
   if(query.startsWith('verify-page:')){
     const url=query.slice('verify-page:'.length)

@@ -1,0 +1,84 @@
+{
+  "base": "google/flan-t5-small",
+  "parameters": 76961152,
+  "examples": 64,
+  "training_loss": [
+    2.4,
+    2.0894,
+    1.9201
+  ],
+  "before": [
+    {
+      "question": "Why did the classroom cool down?",
+      "evidence": "The blinds blocked direct sunlight from entering the classroom.",
+      "reply": "The blinds blocked direct sunlight from entering the classroom",
+      "keyword": "sunlight",
+      "keyword_found": true
+    },
+    {
+      "question": "How many residents took part?",
+      "evidence": "The team surveyed 147 residents in three districts.",
+      "reply": "147",
+      "keyword": "147",
+      "keyword_found": true
+    },
+    {
+      "question": "What caused the train delay?",
+      "evidence": "Flooding near the station delayed the train.",
+      "reply": "Flooding near the station",
+      "keyword": "flood",
+      "keyword_found": true
+    },
+    {
+      "question": "What was the price?",
+      "evidence": "The new product is available in three colors. No price was reported.",
+      "reply": "No",
+      "keyword": "price",
+      "keyword_found": false
+    },
+    {
+      "question": "Which vehicle was faster?",
+      "evidence": "The tram took 10 minutes and the bus took 20 minutes.",
+      "reply": "bus",
+      "keyword": "tram",
+      "keyword_found": false
+    }
+  ],
+  "after": [
+    {
+      "question": "Why did the classroom cool down?",
+      "evidence": "The blinds blocked direct sunlight from entering the classroom.",
+      "reply": "The blinds blocked direct sunlight from entering the classroom.",
+      "keyword": "sunlight",
+      "keyword_found": true
+    },
+    {
+      "question": "How many residents took part?",
+      "evidence": "The team surveyed 147 residents in three districts.",
+      "reply": "The team surveyed 147 residents in three districts.",
+      "keyword": "147",
+      "keyword_found": true
+    },
+    {
+      "question": "What caused the train delay?",
+      "evidence": "Flooding near the station delayed the train.",
+      "reply": "Flooding near the station delayed the train.",
+      "keyword": "flood",
+      "keyword_found": true
+    },
+    {
+      "question": "What was the price?",
+      "evidence": "The new product is available in three colors. No price was reported.",
+      "reply": "The new product is available in three colors.",
+      "keyword": "price",
+      "keyword_found": false
+    },
+    {
+      "question": "Which vehicle was faster?",
+      "evidence": "The tram took 10 minutes and the bus took 20 minutes.",
+      "reply": "The tram took 10 minutes and the bus took 20 minutes.",
+      "keyword": "tram",
+      "keyword_found": true
+    }
+  ]
+}
