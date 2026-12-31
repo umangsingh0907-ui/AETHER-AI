@@ -56,7 +56,7 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
   const cleanup=()=>{
     const now=clock()
     for(const [token,session] of sessions)if(session.until<=now)sessions.delete(token)
-    for(const [key,item] of cache)if(item.until<=now)cache.delete(key)
+    for(const [key,item] of cache)if(item.expires<=now)cache.delete(key)
   }
   const timer=setInterval(cleanup,60000)
   timer.unref()
@@ -131,27 +131,38 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
       const normalized=query.startsWith('verify-page:')?query:query.replace(/\s+/g,' ')
       const key=digest(JSON.stringify([scope,day,normalized]))
       const hit=cache.get(key)
-      if(hit)return send({...hit.value,...state(),cached:true})
+      if(hit&&hit.until>clock())return send({...hit.value,...state(),cached:true})
       if(pending.has(key))return send({...await pending.get(key),...state(),cached:true})
       const free=!personal
       if(free){
         prune.run(day)
         if(!reserve.run(identity,day).changes)return send({...state(),limit:true,error:'Daily free searches used. Add your own Produck key or return after midnight IST.'},429)
       }
+      const fallback=()=>{
+        if(!hit||hit.expires<=clock())return null
+        return {...hit.value,stale:true,warnings:['Live refresh failed. Showing a saved copy from '+new Date(hit.value.retrievedAt).toISOString()+'. Check dates before relying on it.']}
+      }
       const job=run().then(result=>{
         if(!result.items.length){
           if(free)refund.run(identity,day)
+          if(result.warnings.some(w=>/Request failed|timeout|timed out|gateway|50[234]|unavailable/i.test(w)))return fallback()||result
         }else{
           if(cache.size>=100)cache.delete(cache.keys().next().value)
-          cache.set(key,{value:result,until:clock()+600000})
+          result.retrievedAt=clock()
+          cache.set(key,{value:result,until:clock()+600000,expires:clock()+(query.startsWith('research:')?3600000:600000)})
         }
         return result
       },error=>{
         if(free)refund.run(identity,day)
+        if(/timeout|timed out|gateway|50[234]|unavailable|fetch failed|aborted/i.test(error.message)){
+          const copy=fallback()
+          if(copy)return copy
+        }
         throw error
       }).finally(()=>pending.delete(key))
       pending.set(key,job)
-      return send({...await job,...state(),cached:false})
+      const result=await job
+      return send({...result,...state(),cached:!!result.stale})
     }catch(error){
       const safe=/^(Router |Check your|Expected |Produck )/.test(error.message)
       send({error:safe?error.message:'Could not reach Produck or read its response. Try again.'},502)

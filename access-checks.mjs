@@ -2,13 +2,16 @@ import assert from 'node:assert/strict'
 import {createAether} from './server.mjs'
 let now=Date.parse('2026-12-30T18:29:00Z')
 let calls=0
+let outage=false
 class Router {
   constructor(key){this.key=key;this.fallbacks=new Set()}
-  async init(){if(this.key==='invalid')throw Error('Check your Produck key.')}
+  async init(){if(this.key==='invalid')throw Error('Check your Produck key.')
+    if(outage==='gateway')throw Error('Router 504 gateway timeout')}
 }
 async function lookup(router,provider,query){
   if(provider==='local')return [{url:'local-answer',scores:[1]}]
   calls++
+  if(outage)throw Error('Produck unavailable')
   if(query==='empty')return []
   return [{url:'https://example.org/'+provider,source:provider,title:router.key==='own'?'Personal':'Shared'}]
 }
@@ -54,5 +57,20 @@ try{
   now+=1800001
   assert.equal((await find('expired',true)).status,409)
   assert.equal((await user('/status')).remaining,5)
+  const first=await find('research:rainfall')
+  now+=610001
+  for(const mode of ['gateway','providers']){
+    outage=mode
+    const copy=await find('research:rainfall')
+    assert.equal(copy.stale,true)
+    assert.equal(copy.retrievedAt,first.retrievedAt)
+    assert.equal(copy.remaining,4)
+    assert.match(copy.warnings[0],/saved copy/)
+    assert.equal((await other('/search',{query:'research:rainfall'})).stale,undefined)
+    assert.equal((await find('research:other')).stale,undefined)
+  }
+  now+=3600000
+  assert.equal((await find('research:rainfall')).stale,undefined)
+  console.log('Gateway and provider outage, isolation, refund and stale expiry passed')
   console.log('Passed: daily quota, concurrency, cache, isolation, personal key, disconnect, IST reset and expiry')
 }finally{app.close()}

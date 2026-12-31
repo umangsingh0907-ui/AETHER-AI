@@ -340,3 +340,6 @@ body:not(.rail-open) :is(#compactBrand,#quickChat){display:block}
 .mutation:before{content:"";position:absolute;top:10px;left:-6px;width:10px;height:10px;border-radius:50%;background:#ae5331}
 .mutation small{display:inline-block;background:#f4ebe2;border-radius:6px;margin:0 5px 4px 0;padding:4px 8px}
 @media(max-width:640px){.explore summary small{display:block;margin-left:18px}}
+#tryDemo{display:block;margin:14px auto;background:transparent;border:0;color:#934327;font-size:14px;cursor:pointer}
+#tryDemo[hidden]{display:none}
+#tryDemo:hover{text-decoration:underline}

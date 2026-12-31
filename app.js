@@ -1030,6 +1030,7 @@ function publisher(source){
   return host==='doi.org'?host+'/'+new URL(source.url).pathname.split('/')[1]:host
 }
 function claimWords(sentence){
+  sentence=sentence.replace(/\bgasoline\b/gi,'petrol').replace(/\b(?:showing|provide[sd]?|across|suggests?|findings?)\b/gi,' ')
   return new Set([...terms(sentence)].filter(w=>w.length>2&&!/^(?:can|may|not|never|without|increase|decrease|rise|fall|could|should|would|does|doe|result|report|study|show|found|only|that|than|there|from|their|more|most|also|into|such|through)$/.test(w)))
 }
 function conflictSignals(a,b){
@@ -1093,7 +1094,7 @@ function savedReports(){
 }
 function rememberReport(report){
   const {question,time,intent,turns,findings,decision,sources}=report
-  const snapshot={question,time,intent,turns,findings,decision,sources:sources.map(({contextId,...s})=>s),warnings:reportStatus}
+  const snapshot={question,time,intent,turns,findings,decision,demo:report.demo,stale:report.stale,sources:sources.map(({contextId,...s})=>s),warnings:reportStatus}
   snapshot.challenges=report.challenges||[]
   snapshot.selectedClaim=report.selectedClaim
   snapshot.baseline=report.baseline
@@ -1894,6 +1895,31 @@ function freshnessNote(turn,sources){
     (policy.strict&&age>30?' · Over 30 days old. I can’t confirm the current situation.':'')
 }
 
+function sampleResearch(){
+  const question='How do rising petrol prices affect fuel consumption?'
+  const intent=researchIntent(question)
+  const sources=[
+    {title:'Gasoline consumption across income groups',url:'https://www.pbs.org/newshour/economy/study-lower-income-americans-are-using-less-gas-but-being-hit-the-hardest-by-the-price-spike',published:'2026-05-07',source:'Produck snapshot',description:'With the sharp increases in gasoline prices in March, a K-shaped pattern in gasoline consumption emerged—showing faster consumption growth for high income households relative to low-income households.'},
+    {title:'Who bears the burden of higher petrol prices?',url:'https://e61.in/who-bears-the-burden-of-higher-petrol-prices-the-elasticity-of-demand-for-petrol-and-its-distributional-implications/',published:'2026-07-01',source:'Produck snapshot',description:'Using aggregated, consented and de-identified bank transaction data, we provide new evidence on how petrol consumption responds to price changes and how it varies across households.'}
+  ]
+  const lines=sources.map((s,index)=>({index,quote:s.description}))
+  return {question,intent,sources,time:'Demo · December 2026',archived:true,demo:true,findings:analyse(question,sources,intent),
+    turns:[{question,intent,subject:intent.subject,lines,short:'Higher prices can affect households differently. The reported gap in consumption growth does not establish one percentage change for everyone.'}]}
+}
+
+function openDemo(){
+  searchNumber++
+  loading=false
+  el('go').disabled=false
+  brief=sampleResearch()
+  el('query').value=brief.question
+  el('reasoning').hidden=true
+  reportStatus='Demo using two previously retrieved excerpts. Open the Butterfly Effect Engine and trace a claim.'
+  syncPrompt()
+  render()
+  el('report').scrollIntoView({block:'start'})
+}
+
 function renderReport(){
   const report=el('report')
   report.replaceChildren()
@@ -1914,7 +1940,7 @@ function renderReport(){
     back.onclick=()=>{brief=brief.previous;el('query').value=brief.question;reportStatus=brief.warnings||'';render()}
     panel.append(back)
   }
-  panel.append(node('b','RESEARCH BRIEF'),node('h2',question))
+  panel.append(node('b',brief.demo?'DEMO · SAVED EXCERPTS':brief.stale?'SAVED COPY · LIVE REFRESH FAILED':'RESEARCH BRIEF'),node('h2',question))
   if(brief.intent?.sides){
     const labButton=node('button','Compare costs in What-If Lab ↗')
     labButton.onclick=()=>{
@@ -2146,7 +2172,6 @@ async function researchQuestion(question,mode='auto'){
     box.scrollIntoView({block:'nearest'})
     return
   }
-  if(!live){el('settings').showModal();return}
   const intent=researchIntent(question,brief?.turns.at(-1)?.subject||brief?.intent.subject)
   if(intent.continuation||!intent.subject){
     if(!brief||!intent.subject){reportStatus='What would you like me to explain? Add a topic to your question.';render();return}
@@ -2157,6 +2182,7 @@ async function researchQuestion(question,mode='auto'){
     el('report').querySelector('.follow')?.scrollIntoView({block:'center'})
     return
   }
+  if(!live){el('settings').showModal();return}
   const number=++searchNumber
   loading=true
   el('go').disabled=true
@@ -2173,7 +2199,7 @@ async function researchQuestion(question,mode='auto'){
       const update=intent.current&&previousReport&&intent.subject===(previousReport.turns.at(-1)?.subject||previousReport.intent.subject)
       if(update)
         question=(/today|aaj/i.test(question)?'Today: ':'Latest updates on ')+intent.subject
-      brief={question,intent,sources,findings:analyse(question,sources,intent),turns:[],time:new Date().toLocaleString()}
+      brief={question,intent,sources,stale:!!result.stale,archived:!!result.stale,findings:analyse(question,sources,intent),turns:[],time:new Date(result.retrievedAt||Date.now()).toLocaleString()}
       if(update){
         brief.baseline=baseline(previousReport)
         brief.previous=previousReport.previous||previousReport
@@ -2197,6 +2223,7 @@ async function researchQuestion(question,mode='auto'){
 
 function render(){
   document.body.classList.toggle('start',researchMode&&!brief&&!loading)
+  el('tryDemo').hidden=!researchMode||!!brief||loading
   const cards=el('cards')
   cards.replaceChildren()
   const list=planning?Object.values(saved):items
@@ -2378,8 +2405,9 @@ el('search').onsubmit=async event=>{
 }
 save()
 switchView('research')
+el('tryDemo').onclick=openDemo
 fetch('/status').then(r=>r.json()).then(status=>{
-  if(status.connected)connection(true)
+  if(status.connected&&!brief&&!loading)connection(true)
   showAccess(status)
 })
 
