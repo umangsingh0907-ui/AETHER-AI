@@ -8,20 +8,40 @@
 <script defer src="/app.js"></script>
 </head>
 <body>
-<header>
-<a href="/" class="brand"><span class="logo">Λ</span>Aether <small>AI</small></a>
-<nav><button id="research" class="active">Research</button><button id="discover">Opportunities</button><button id="planner">My plan <span id="count">0</span></button></nav>
+<div id="compactBrand">Aether <small>AI</small></div>
+<button id="quickChat" aria-label="Start new chat" title="Start new chat"><svg viewBox="0 0 24 24"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M10 14l1-4 8-8 3 3-8 8z"/></svg></button>
+<button id="menuToggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+<button id="shade" aria-label="Dismiss menu" hidden></button>
+<header id="sidebar">
+<a href="/" class="brand">Aether <small>AI</small></a>
+<nav>
+<button id="newChat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12h10m-5-5v10"/></svg>New chat</button>
+<button id="research" class="active"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Research</button>
+<button id="discover"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM9 7V4h6v3M4 12q8 4 16 0M12 13v3"/></svg>Opportunities</button>
+<button id="planner"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>My plan <span id="count">0</span></button>
+<button id="sideLab"><svg viewBox="0 0 24 24"><path d="M4 4v16h17M7 15l5-6 4 3 5-7"/></svg>What-If Lab</button>
+</nav>
+<details id="memory" hidden open></details>
 <button id="connect">Connect Produck</button>
 </header>
 <main>
 <section id="hero">
+<div class="greeting">
 <canvas id="orb" width="900" height="440" aria-hidden="true"></canvas>
-<h1 id="headline">What are you <em>curious about?</em></h1>
+<h1 id="headline">What are we exploring today?</h1>
+</div>
 <p id="intro">Explore papers and web articles with a source for each answer.</p>
 <form id="search">
-<input id="query" maxlength="380" aria-label="Research question" placeholder="Ask a question or enter a topic" required>
-<button id="go" aria-label="Search">↑</button>
+<textarea id="query" rows="2" maxlength="380" aria-label="Research question" placeholder="Ask Aether anything…" required></textarea>
+<div class="composer-tools">
+<button type="button" id="clearQuery" aria-label="Clear prompt" title="Clear prompt" hidden>×</button>
+<button type="button" id="toolsToggle" aria-label="Research tools" title="Research tools" aria-expanded="false">+</button>
+<div id="toolList" hidden><button type="button" id="compareTool">Compare two options</button><button type="button" id="labTool">Open What-If Lab</button></div>
+<label id="modeLabel"><select id="answerMode" aria-label="Answer mode"><option value="auto">Auto</option><option value="research">Deep research</option><option value="local">Local reasoning</option></select></label>
+<button id="go" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+</div>
 </form>
+<div id="modeHint" role="status"></div>
 <p id="allowance" role="status" hidden></p>
 <details id="lab">
 <summary>What-If Lab <span>Compare costs ↗</span></summary>
@@ -44,7 +64,6 @@
 </div>
 </details>
 <section id="reasoning" class="brief" aria-live="polite" hidden></section>
-<details id="memory" hidden></details>
 <details id="preferences" hidden>
 <summary id="profileTitle">Personalise my matches</summary>
 <form id="profile">

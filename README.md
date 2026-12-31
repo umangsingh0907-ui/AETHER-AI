@@ -30,7 +30,7 @@ Run `node research-checks.mjs` for offline checks of parsing, comparison coverag
 
 An explanation request such as “Elaborate solar panel” searches for the underlying topic. If matching passages are available, the report starts with a definition and explains the mechanism before discussing limitations. “Elaborate” or “elborate” alone reuses the previous topic and looks for unused excerpts in this report. Local model scoring uses cached evidence for up to 30 minutes. If no new evidence is available, try a more specific search.
 
-Run `python ranker.py` in the activated environment to train the relevance layer and write `model/ranker.json` and `ranking-report.json`. Its 216 training pairs include 192 mismatched negatives sampled from the existing QA set and 24 manually written contrasts. The learned ranker and a cosine similarity baseline each preferred the intended excerpt in 8 of 12 small English development comparisons. Those examples informed feature design and are not an independent accuracy benchmark.
+Run `python ranker.py` in the activated environment to train the relevance layer and write `model/ranker.json` and `ranking-report.json`. The 248 training pairs include 192 mismatched negatives plus 56 hand-written contrasts. The new ranker preferred the intended passage in 21 of 24 small English development comparisons, up from 17 for the previous ranker. Cosine similarity alone scored 18. These examples informed feature design and measure passage selection only. See reasoning-pairs.tsv for the extra cases and model/ranker-v1.json for the previous weights.
 
 ## Train the ranking
 
@@ -80,7 +80,7 @@ The default model runs locally. Optional GPT synthesis requires setting both OPE
 
 Open the lab below the research bar, or launch it from a comparison report. Report labels transfer automatically. Enter your own prices in a single currency for the same time period. Each plan has one fixed fee and a constant per-unit rate. The graph marks break-even and tests whether a 20% change in usage changes the recommendation. Download the assumptions and results as text. The starting prices are illustrative.
 
-The research bar can solve four narrow question types locally. A small classifier trained on 80 phrases selects a calculation or ordering routine. Arithmetic and ordering use explicit rules. Unsupported questions can still go to Produck. Try “Price 1200 with 20% discount then 18% GST”, “500 g at 90 or 1 kg at 160, which is cheaper?”, “Percentage change from 75 to 60”, or “Ria is faster than Sam. Sam is faster than Tom. Who is fastest?”. Use single-word names for ranking. Verify that the displayed steps match your inputs.
+The research bar can solve eight structured question types locally. A small classifier trained on 128 phrases selects a calculation or ordering routine. Arithmetic and ordering use explicit rules. Unsupported questions can still go to Produck. Try “Price 1200 with 20% discount then 18% GST”, “500 g at 90 or 1 kg at 160, which is cheaper?”, “Percentage change from 75 to 60”, or “Ria is faster than Sam. Sam is faster than Tom. Who is fastest?”. Use single-word names for ranking. Verify that the displayed steps match your inputs.
 
 Run `node reason-train.mjs` to rebuild the classifier and `node reason-checks.mjs` to check the local reasoning and lab.
 
@@ -97,3 +97,9 @@ Run `node research-checks.mjs` for offline tests including conflicting claims, e
 Choose **Scan saved sources** in Challenge Mode to compare all cited claims with snippets from this report and other reports saved in this browser. The scan deduplicates links, shows shared terms, and suggests what to verify next, including figures missing from the matched passages. It makes no network requests. Local matches stay separate from the live results. These are textual clues, not independent fact verification.
 
 If a live search times out, the last successful result remains visible with its original timestamp and a local scan opens automatically. A refresh can use Produck credits or return a cached result. Select **Save research** to keep updated evidence.
+
+### Answer modes
+
+Use **Auto** to try supported local problems first. **Local reasoning** keeps your main prompt on the device and asks for more detail if the format is unsupported. **Deep research** routes the question to source search. Enter sends a question. Shift+Enter adds a line. Open the sidebar to access saved reports and the What-If Lab.
+
+Local routines now also support ratios, arithmetic and weighted means, constant speed problems and short logical deductions. They use constrained English formats, including “All cats are mammals. Milo is a cat. Is Milo a mammal?” and “Divide 240 in the ratio 1:2:3”. Use explicit inputs and check the calculation steps. The base language model stays frozen during passage-ranking training.

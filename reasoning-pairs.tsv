@@ -1,0 +1,45 @@
+split	question	good	poor
+train	Why did attendance fall?	Attendance fell because evening buses stopped running.	Attendance fell to 54 on the second day.
+train	What caused the pump to fail?	The pump stopped when sediment blocked the intake valve.	The pump failure was reported on Wednesday.
+train	Why does the path stay wet?	The path stays wet because nearby trees block sunlight.	The wet path is near the school.
+train	Why did demand rise?	The rise in demand was due to a cold spell.	Demand rose by 15 percent in March.
+train	How does a pulley lift a load?	The pulley changes the direction of the pulling force to lift the load.	A pulley was installed on the boat in 2019.
+train	How does a refrigerator cool food?	Refrigerant absorbs heat and releases it outside the cabinet.	A refrigerator is an expensive appliance.
+train	How does a piano make sound?	A hammer strikes a string, causing it to vibrate and produce sound.	The piano was sold for a record price.
+train	Explain a watermill.	Moving water rotates a wheel to drive machinery.	The old watermill is open to tourists.
+train	What is a barometer?	A barometer is an instrument for measuring air pressure.	A barometer needs careful handling.
+train	What is a kiln?	A kiln heats materials to harden or dry them.	The kiln was painted red last week.
+train	What is a compass?	A compass indicates direction using a magnetic needle.	A compass costs ten dollars.
+train	What is a blueprint?	A blueprint is a detailed technical drawing.	The blueprint was released at a press conference.
+train	What is the price of a day pass?	The day pass costs 85 rupees per visitor.	The day pass gives visitors entry to five buildings.
+train	How much does shipping cost?	Shipping costs 12 dollars for each parcel.	Shipping takes 12 days.
+train	How many trees survived?	Of the original seedlings, 87 trees survived.	The trees survived despite the drought.
+train	How many people registered?	Registration reached 342 people.	Registration opened at noon on Monday.
+train	When did the store open?	The store first opened in 1984.	The store opens early to serve commuters.
+train	When was the final match played?	The teams played the final match on 16 March 2022.	The final match drew 85 spectators.
+train	When was the bridge completed?	Workers completed the bridge in July 2003.	The bridge took nine years to complete.
+train	How long does the battery last?	The battery lasts 12 hours on a full charge.	The battery costs 12 dollars.
+train	How long did construction take?	Construction took 18 months.	Construction began in 2018.
+train	What are the benefits of shade trees?	Shade trees reduce heat and improve comfort on streets.	Shade trees need regular pruning.
+train	What are the limitations of online classes?	Online classes can be difficult to access with limited connectivity.	Online classes allow more flexible schedules.
+train	What are the risks of complex software?	Complex software can be hard to maintain and costly to test.	Software enables many useful tasks.
+train	Compare buses and trains.	Buses use roads while trains travel on tracks.	Buses and trains are popular topics of debate.
+train	How do steel and aluminium differ?	Steel is typically denser than aluminium.	Steel and aluminium are used in industry.
+train	Which route is quicker?	The northern route is faster than the coastal route in winter.	Several routes are available in winter.
+train	Can this survey establish causation?	The survey found an association but cannot establish causation.	The survey interviewed 400 commuters.
+train	Does the test work for all ages?	The test included adults only and did not cover children.	The test was performed at a university.
+train	What are the disadvantages of solar heating?	Solar heating output is limited when there is little sunlight.	Solar heating uses energy from the sun.
+train	How much does admission cost?	Admission is free for students.	Admission starts at 10 in the morning.
+train	How does composting work?	Microbes break down organic matter into simpler substances.	Composting has become a popular topic.
+eval	Why did bakery output drop?	The reduction in output was due to an oven breakdown.	Bakery output dropped by 12 percent last week.
+eval	How much does the ferry cost?	A ferry crossing costs 40 rupees.	The ferry carries 40 people.
+eval	How many visitors attended the show?	The show attracted 325 visitors.	Visitors enjoyed the show.
+eval	When was the observatory built?	The observatory was built in 1936.	The observatory was built on a hill.
+eval	How long does the tour last?	The tour lasts 90 minutes.	The tour costs 90 dollars.
+eval	What is an aqueduct?	An aqueduct is a structure that carries water.	The aqueduct is popular with visitors.
+eval	How does a violin produce sound?	A bow moving over the strings causes vibrations that generate sound.	The violin was purchased in 2015.
+eval	What are the drawbacks of wooden floors?	Wooden floors can be expensive to maintain.	Wooden floors are popular in homes.
+eval	Compare wool and nylon.	Wool is a natural fibre whereas nylon is synthetic.	Wool and nylon appear in a recent survey.
+eval	Which delivery option is faster?	Express delivery takes less time than regular delivery.	Delivery options vary between stores.
+eval	What are the benefits of bike lanes?	Bike lanes reduce conflicts between cars and cyclists.	Bike lanes require road space.
+eval	Does the trial show that the app improves grades?	The trial measured screen time and did not test grades.	The app was installed on 70 devices.
