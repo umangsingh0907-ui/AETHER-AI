@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!requirements.txt
+!model/
+!model/**
+!app.js
+!index.html
+!style.css
+!server.mjs
+!produck.mjs
+!language.py
+!ranker.py
