@@ -8,6 +8,22 @@ const code=source.split('\n').filter(line=>/^const (words|stop)=/.test(line)).jo
 const {researchIntent,analyse,composeAnswer}=runInNewContext(code+'\n;({researchIntent,analyse,composeAnswer})',
   {localStorage:{getItem:()=>null}})
 const hit=(description,title='Overview',extra={})=>({description,title,url:'https://example.org/'+title,source:'exa',...extra})
+const {checkClaims,assessment,decide,rememberReport,savedReports}=runInNewContext(code+'\n;({checkClaims,assessment,decide,rememberReport,savedReports})',
+  {URL,reportStatus:'',el:()=>null,localStorage:{getItem(k){return this[k]},setItem(k,v){this[k]=v}}})
+const claim='Electric buses reduce fuel consumption by 20 percent on urban routes.'
+const sample={question:'Compare buses',turns:[{lines:[{index:0,quote:claim}]}],
+  sources:[hit(claim,'A',{contextId:'temporary'}),hit(claim.replace('20','30'),'B',{url:'https://second.example/report'})]}
+const review=checkClaims(sample)
+assert.equal(assessment(review),'Review needed')
+const priorities=[{label:'Fuel savings',weight:3,side:0,claim:0}]
+assert.equal(decide(priorities,review).winner,null)
+sample.sources[1].description=claim.replace('urban','busy urban')
+const matched=checkClaims(sample)
+assert.equal(assessment(matched),'Moderate')
+assert.equal(decide(priorities,matched).winner,0)
+rememberReport(sample)
+assert.equal(savedReports()[0].sources[0].contextId,undefined)
+assert.equal(savedReports()[0].turns[0].lines[0].quote,claim)
 const checks=[
   ['Elaborate solar panel','solar panel'],
   ['Explain gravity in simple words','gravity'],

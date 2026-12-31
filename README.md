@@ -16,6 +16,10 @@ To continue training from the installed model, run `python finetune.py --output 
 
 ## Research question types
 
+Open **Fact check** to compare each cited excerpt with similar passages from other sites. Confidence describes text overlap, not proof of correctness or independent authorship. Different numbers or directions trigger review. **Research this claim** saves the report and requests a new Produck search after confirmation.
+
+The decision assistant scores priorities you assign to evidence. It excludes flagged passages. Explore source groups by clicking chart bars, download the text brief, or open the desired sections and use Print / PDF. Save up to eight reports in this browser. Saved reports contain questions and excerpts, so remove sensitive reports on shared devices. Reopening a snapshot does not refresh it.
+
 Ask for a comparison, pros and cons, an explanation, or recent research on any topic. Common Hinglish phrases such as “kaise kaam karta hai” are recognized. Answers retain the language of their sources. Comparisons require evidence mentioning both subjects. Use the follow-up field to explore the same sources or the main search field for a new topic.
 
 Aether displays publication dates when supplied by the provider. For current questions it requires publication within the past 365 days, or the current year when only a year is known. For today's questions it requires today's publication date in UTC. It also screens for stale years in statistics, even on newly published pages. Explicit historical years are handled separately. Undated explanatory background can still appear on general topics. These checks are heuristic and cannot establish that a result is the latest available worldwide. The source list includes retrieved material beyond the excerpts selected for the answer.

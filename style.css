@@ -119,4 +119,33 @@ nav .active{color:#8d351e}
 .generated a:hover{text-decoration:underline}
 .brief details{margin:18px 0;color:#6b5345;font-size:14px}
 article a{margin-top:auto}
+#memory{max-width:724px;margin:18px auto 0;font-size:14px;color:#824029}
+.saved-row,.analysis-top,.bar-row{display:flex;align-items:center;gap:10px}
+.saved-row{padding:10px 0;border-bottom:1px solid #e2d5cb;text-align:left}
+.saved-row button:first-child{flex:1;text-align:left;overflow-wrap:anywhere;border:0}
+.analysis-top{flex-wrap:wrap;margin:20px 0 14px}
+.analysis-top b{flex:1;min-width:165px}
+.analysis{margin:24px 0 10px;border-block:1px solid #e8dcd2;padding-bottom:4px}
+.analysis summary{font-weight:600;line-height:1.5}
+.analysis details details{padding:10px 14px;background:#faf6ef;border-radius:12px}
+.analysis blockquote{font-size:15px;margin:12px 0}
+.analysis p{font-size:14px;margin:10px 0;line-height:1.5}
+.analysis button{font-size:13px}
+.analysis progress{display:block;accent-color:#ba512d;max-width:100%;height:10px}
+.bar-row{width:100%;padding:10px 14px;margin:6px 0;border-radius:10px;text-align:left}
+.bar-row span:first-child{width:90px}
+.bar-row progress{min-width:0;flex:1}
+.bar-row[aria-pressed=true]{background:#f7e6d9;border-color:#d68960}
+.source-preview{display:grid;gap:6px;padding:6px 0}
+.decision-row{display:grid;grid-template-columns:1fr 110px 1fr;gap:6px;padding:12px 0}
+.decision-row input,.decision-row select{min-width:0;background:#fffdfa;border:1px solid #ded2c6;border-radius:9px;padding:10px;color:#49392d;font:inherit}
+.decision-row select:last-child{grid-column:1/-1}
+.decision-row :focus-visible{outline:2px solid #ad482b}
+@media(max-width:580px){.decision-row{grid-template-columns:1fr 1fr}.decision-row input{grid-column:1/-1}.saved-row small{display:none}}
+@media print{
+  header,#hero,.follow,button,.votes,#cards,#status,.heading,.analysis>details:not([open]){display:none!important}
+  main,.brief{width:100%;max-width:none;border:0;box-shadow:none;padding:0}
+  .generated p,.analysis blockquote{break-inside:avoid}
+  .brief a[href]::after{content:" (" attr(href) ")";overflow-wrap:anywhere;font-size:10px}
+}
 @media(max-width:480px){#connect{font-size:12px;padding:9px}.brand{font-size:21px}nav button{padding:7px}#query{font-size:16px}.start #hero{padding-top:22px}}

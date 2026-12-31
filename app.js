@@ -194,6 +194,7 @@ function switchView(view){
   researchMode=view==='research'
   planning=view==='planner'
   el('preferences').hidden=researchMode
+  renderMemory()
   el('headline').replaceChildren(researchMode?'What are you ':'Find your ',node('em',researchMode?'curious about?':'next move.'))
   el('intro').textContent=researchMode?'Explore papers and web articles with a source for each answer.':'Explore hackathons, internships and scholarships that fit your skills.'
   el('query').placeholder=researchMode?'Ask a question or enter a topic':'Search opportunities'
@@ -651,6 +652,262 @@ async function composeAnswer(report,question,isFollowUp=false){
   }
 }
 
+
+// Report analysis reads only the linked passages already fetched through Produck.
+function publisher(source){
+  const host=new URL(source.url).hostname.replace(/^www\./,'')
+  return host==='doi.org'?host+'/'+new URL(source.url).pathname.split('/')[1]:host
+}
+function claimWords(sentence){
+  return new Set([...terms(sentence)].filter(w=>w.length>2&&!/^(?:can|may|not|never|without|increase|decrease|rise|fall|could|should|would|does|doe|result|report|study|show|found|only|that|than|there|from|their|more|most|also|into|such|through)$/.test(w)))
+}
+function conflictSignals(a,b){
+  const neg=/\b(no|not|never|cannot|without|doesn't|isn't)\b/i
+  const up=/\b(increas\w*|higher|more|rose|rises?|grew|faster|improv\w*)\b/i
+  const down=/\b(decreas\w*|lower|less|fell|falls?|declin\w*|slower|reduc\w*)\b/i
+  if(neg.test(a)!==neg.test(b)||(up.test(a)&&down.test(b))||(up.test(b)&&down.test(a)))return 'Different direction or wording'
+  const values=text=>text.toLowerCase().match(/\b\d+(?:[.,]\d+)?\s*(?:%|percent|million|billion|kg|kwh|years?|hours?|km|usd)?/g)?.map(x=>x.trim().replace('percent','%').replace(/\s/g,''))||[]
+  const x=values(a),y=values(b)
+  if(x.length&&y.length&&[...x,...y].some(v=>!x.includes(v)||!y.includes(v)))return 'Different numbers or dates'
+  if(x.length&&!y.length)return 'Figure not repeated'
+  return ''
+}
+function checkClaims(report){
+  const passages=report.sources.flatMap((s,index)=>(s.description||'').split(/(?<=[.!?])\s+/)
+    .filter(t=>t.length>=30&&t.length<=400&&!/https?:|subscribe|sign in|cookie|copyright/i.test(t))
+    .map(quote=>({index,quote,words:claimWords(quote),host:publisher(s)})))
+  const claims=[...new Map(report.turns.flatMap(t=>t.lines).map(l=>[l.quote,l])).values()]
+  return claims.map(line=>{
+    const host=publisher(report.sources[line.index])
+    const words=claimWords(line.quote)
+    const matches=new Map()
+    for(const p of passages){
+      if(host===p.host||p.quote.toLowerCase()===line.quote.toLowerCase())continue
+      const shared=[...words].filter(w=>p.words.has(w)).length
+      const similarity=overlap(words,p.words)
+      if(shared<3||similarity<.48||shared<words.size*.42)continue
+      const flag=conflictSignals(line.quote,p.quote)
+      const prior=matches.get(p.host)
+      if(!prior||similarity>prior.similarity)matches.set(p.host,{...p,similarity,flag})
+    }
+    const related=[...matches.values()].sort((a,b)=>Number(!!b.flag)-Number(!!a.flag)||b.similarity-a.similarity)
+    const review=related.some(p=>p.flag)
+    const strength=review?'Review':related.length>=2?'Stronger':related.length?'Moderate':'Limited'
+    return {...line,related,strength}
+  })
+}
+function assessment(checks){
+  if(!checks.length)return 'No evidence'
+  if(checks.some(c=>c.strength==='Review'))return 'Review needed'
+  if(checks.every(c=>c.strength==='Stronger'))return 'Stronger'
+  if(checks.filter(c=>c.related.length).length>=checks.length/2)return 'Moderate'
+  return 'Limited'
+}
+function decide(rows,checks){
+  const totals=[0,0]
+  const used=[]
+  for(const row of rows){
+    const evidence=checks[row.claim]
+    if(!evidence||evidence.strength==='Review'||!row.label.trim()||![0,1].includes(row.side))continue
+    totals[row.side]+=row.weight
+    used.push({...row,index:evidence.index})
+  }
+  const winner=totals[0]===totals[1]?null:Number(totals[1]>totals[0])
+  return {totals,used,winner}
+}
+
+const memoryKey='aether-briefs-v1'
+function savedReports(){
+  try{return JSON.parse(localStorage.getItem(memoryKey)||'[]')}catch{return []}
+}
+function rememberReport(report){
+  const {question,time,intent,turns,findings,decision,sources}=report
+  const snapshot={question,time,intent,turns,findings,decision,sources:sources.map(({contextId,...s})=>s),warnings:reportStatus}
+  const rows=[snapshot,...savedReports().filter(r=>r.question!==question)].slice(0,8)
+  localStorage.setItem(memoryKey,JSON.stringify(rows))
+  renderMemory()
+}
+function renderMemory(){
+  const box=el('memory')
+  if(!box)return
+  box.replaceChildren()
+  const rows=savedReports()
+  box.hidden=!researchMode||!rows.length
+  box.append(node('summary','Saved research · '+rows.length))
+  for(const entry of rows){
+    const row=node('div','')
+    row.className='saved-row'
+    const open=node('button',entry.question)
+    open.onclick=()=>{
+      searchNumber++
+      loading=false
+      el('go').disabled=false
+      brief={...structuredClone(entry),archived:true}
+      reportStatus='Saved locally on '+entry.time+'. Open a new search to refresh the data. '+(entry.warnings||'')
+      el('query').value=entry.question
+      box.open=false
+      render()
+      el('results').scrollIntoView({block:'start'})
+    }
+    const remove=node('button','Remove')
+    remove.onclick=()=>{
+      localStorage.setItem(memoryKey,JSON.stringify(savedReports().filter(r=>r.question!==entry.question)))
+      renderMemory()
+    }
+    row.append(open,node('small',entry.time),remove)
+    box.append(row)
+  }
+}
+
+function reportTools(report,panel,lines){
+  const checks=checkClaims(report)
+  const strength=assessment(checks)
+  const ref=i=>citation(report.sources[i],'['+(i+1)+'] '+publisher(report.sources[i])+' · '+sourceDate(report.sources[i]))
+  const area=node('section','')
+  area.className='analysis'
+  const top=node('div','')
+  top.className='analysis-top'
+  const saveButton=node('button','Save research')
+  saveButton.disabled=!!report.composing
+  saveButton.title='Keep up to 8 reports on this browser'
+  saveButton.onclick=()=>{
+    try{rememberReport(report);saveButton.textContent='Saved on this browser'}
+    catch{saveButton.textContent='Storage full · Download instead'}
+  }
+  const print=node('button','Print / PDF')
+  print.disabled=!!report.composing
+  print.onclick=()=>window.print()
+  top.append(node('b','Evidence confidence · '+strength),saveButton,print)
+  area.append(top)
+  const note='Based on overlapping wording across source sites. Similar text can be copied. Differences may reflect dates or scope. This is not a truth score.'
+  const details=node('details','')
+  details.open=report.checksOpen??false
+  details.ontoggle=()=>{report.checksOpen=details.open}
+  const flagged=checks.filter(c=>c.strength==='Review').length
+  details.append(node('summary','Fact check · '+checks.length+' passages · '+flagged+' to review'),node('p',note))
+  lines.push('## Evidence confidence — '+strength,note,'')
+  checks.forEach((c,i)=>{
+    const row=node('details','')
+    const title=node('summary',(i+1)+'. '+c.strength+' · '+c.quote.slice(0,88)+(c.quote.length>88?'…':''))
+    const claim=node('blockquote',c.quote+' ')
+    claim.append(ref(c.index))
+    row.append(title,claim)
+    lines.push((i+1)+'. '+c.strength+' — '+c.quote+' ['+(c.index+1)+']')
+    if(!c.related.length)row.append(node('p','No close match from another site in these results.'))
+    for(const p of c.related.slice(0,3)){
+      const label=p.flag||'Similar passage'
+      const block=node('blockquote',p.quote+' ')
+      block.append(ref(p.index))
+      row.append(node('strong',label),block)
+      lines.push('  '+label+' — '+p.quote+' ['+(p.index+1)+']')
+    }
+    const more=node('button','Research this claim ↗')
+    more.disabled=!!report.composing||!live
+    more.title='Runs a new Produck search. Save this report first.'
+    more.onclick=()=>{
+      if(!confirm('Save this report and run a new search for evidence? A new search can use credits.'))return
+      try{rememberReport(report)}catch{more.textContent='Save failed. Download this report first.';return}
+      const query='Evidence for '+c.quote.slice(0,340)
+      el('query').value=query
+      void researchQuestion(query)
+    }
+    row.append(more)
+    details.append(row)
+  })
+  area.append(details)
+  const chart=node('details','')
+  const cited=new Set(checks.map(c=>c.index))
+  const series=[
+    ['Cited',(_,i)=>cited.has(i)],['Papers',s=>s.source.includes('openalex')],
+    ['Web',s=>/exa|tavily/.test(s.source)],['Wikipedia',s=>s.source.includes('wikipedia')],
+    ['Undated',s=>!s.year&&!s.published]
+  ]
+  chart.append(node('summary','Source breakdown · '+cited.size+' cited of '+report.sources.length))
+  const list=node('div','')
+  list.className='source-preview'
+  const buttons=[]
+  lines.push('','## Sources by group (groups can overlap)')
+  for(const [label,test] of series){
+    const indices=report.sources.map((s,i)=>test(s,i)?i:-1).filter(i=>i>=0)
+    const button=node('button','')
+    button.className='bar-row'
+    const bar=node('progress','')
+    bar.max=report.sources.length
+    bar.value=indices.length
+    button.append(node('span',label),bar,node('span',String(indices.length)))
+    button.onclick=()=>{
+      for(const b of buttons)b.setAttribute('aria-pressed',String(b===button))
+      list.replaceChildren(...indices.map(ref))
+      if(!indices.length)list.textContent='No sources in this group.'
+    }
+    buttons.push(button)
+    chart.append(button)
+    lines.push(label+' — '+indices.length)
+  }
+  chart.append(list)
+  area.append(chart)
+  buttons[0].click()
+  if(checks.length){
+    const decision=node('details','')
+    decision.open=!!report.decisionOpen
+    decision.ontoggle=()=>{report.decisionOpen=decision.open}
+    const sides=report.intent.sides||['Proceed','Wait']
+    const rows=report.decision??=['Cost','Performance','Practicality'].map(label=>({label,side:-1,weight:1,claim:-1}))
+    decision.append(node('summary','Decision assistant · '+sides.join(' or ')),node('p','Choose a priority, its importance and a cited passage. Mark which option it supports. Passages flagged for review do not count.'))
+    const advice=node('div','')
+    advice.setAttribute('aria-live','polite')
+    const update=()=>{
+      const {winner,totals,used}=decide(rows,checks)
+      const text=winner===null?(used.length?'Even score. Add a distinguishing criterion.':'Choose evidence to get a recommendation.'):'Your priorities favour '+sides[winner]+'.'
+      advice.replaceChildren(node('strong',text))
+      sides.forEach((name,i)=>{
+        const bar=node('progress','')
+        bar.max=Math.max(1,totals[0]+totals[1])
+        bar.value=totals[i]
+        advice.append(node('p',name+' · '+totals[i]+' points'),bar)
+      })
+      for(const row of used){
+        const p=node('p',row.label+' → '+sides[row.side]+' × '+row.weight+' ')
+        p.append(ref(row.index))
+        advice.append(p)
+      }
+      report.exportDecision=['## Your decision criteria',text,...used.map(r=>r.label+' → '+sides[r.side]+' × '+r.weight+' ['+(r.index+1)+']')]
+      saveButton.textContent='Save research'
+    }
+    rows.forEach((r,i)=>{
+      const group=node('div','')
+      group.className='decision-row'
+      const input=node('input','')
+      input.setAttribute('aria-label','Priority '+(i+1))
+      input.value=r.label
+      input.maxLength=50
+      input.oninput=()=>{r.label=input.value;update()}
+      group.append(input)
+      for(const [field,label,choices] of [
+        ['weight','Importance',[[1,'1 · Low'],[2,'2 · Medium'],[3,'3 · High']]],
+        ['side','Favours',[[-1,'No preference'],[0,sides[0]],[1,sides[1]]]],
+        ['claim','Evidence',[[-1,'Choose evidence'],...checks.map((c,k)=>[k,'['+(c.index+1)+'] '+c.quote])]]
+      ]){
+        const select=node('select','')
+        select.setAttribute('aria-label',label+' '+(i+1))
+        for(const [value,name] of choices)select.add(new Option(name,value))
+        if(field==='claim'){
+          if(r.quote)r.claim=checks.findIndex(c=>c.quote===r.quote)
+          for(const [k,c] of checks.entries())select.options[k+1].disabled=c.strength==='Review'
+        }
+        select.value=String(r[field])
+        select.onchange=()=>{r[field]=Number(select.value);if(field==='claim')r.quote=checks[r.claim]?.quote;update()}
+        group.append(select)
+      }
+      decision.append(group)
+    })
+    decision.append(advice)
+    area.append(decision)
+    update()
+  }
+  panel.append(area)
+}
+
 function renderReport(){
   const report=el('report')
   report.replaceChildren()
@@ -663,7 +920,7 @@ function renderReport(){
   }
   const {question,sources,findings}=brief
   el('title').textContent='Sources ('+sources.length+')'
-  el('mode').textContent='Live · Produck'
+  el('mode').textContent=brief.archived?'Saved snapshot':'Live · Produck'
   const panel=node('section','')
   panel.className='brief'
   panel.append(node('b','RESEARCH BRIEF'),node('h2',question))
@@ -731,6 +988,7 @@ function renderReport(){
     }
     panel.append(follow)
   }
+  reportTools(brief,panel,lines)
   const training=node('p',trainingSummary())
   training.className='training'
   training.setAttribute('role','status')
@@ -769,9 +1027,10 @@ function renderReport(){
   }
   const exportButton=node('button','Download brief ↓')
   exportButton.disabled=Boolean(brief.composing)
+  const exporting=brief
   exportButton.onclick=()=>{
     const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+' ('+sourceDate(s)+')'+' — '+s.url)
-    const blob=new Blob([[...lines,'## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
+    const blob=new Blob([[...lines,...(exporting.exportDecision||[]),'','## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
     const download=node('a','')
     download.href=URL.createObjectURL(blob)
     download.download='Aether-research.txt'
