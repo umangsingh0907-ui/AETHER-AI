@@ -10,9 +10,84 @@ Built for Quackathon with Produck MCP and Codex
 
 </div>
 
+## What is Aether AI?
+
+Aether is a **research and decision assistant** for people who need to explain why they reached a conclusion. Ask a question in plain English and get a research brief with numbered citations. From that same brief, you can inspect the original passages, look for counterevidence and test whether a different assumption changes your decision.
+
+Research often gets difficult *after* the first answer. Two articles quote different numbers. A promising result comes from a single study. A recommendation depends on a price or usage estimate that might change next month. Aether keeps the evidence, your assumptions and the resulting calculations visible together so you can tell which part of the conclusion needs another look.
+
+### Why use Aether?
+
+| Check the answer | Challenge the decision | Reuse the work |
+| --- | --- | --- |
+| Jump from a claim to the passage behind it. See dates and differences across publishers. | Remove a source or change an assumption and see whether your preferred option still holds up. | Reopen a saved brief, compare updates and share a copy with citations. |
+
+[Explore the features](#feature-guide) · [Try the demo](#try-it-in-one-minute) · [See the screenshots](#inside-a-research-brief) · [How Produck fits in](#how-aether-uses-produck)
+
 [![Aether AI homepage with the research composer and no-key demo](docs/home.png)](https://aether-ai-quackathon.onrender.com/)
 
-**How do rising petrol prices affect fuel consumption?** An average can hide differences between households. Aether lets you read the passages behind an answer, compare what different publishers say and test what would follow from your own assumptions.
+## Who is it for?
+
+| If you're… | Aether helps you… | What you leave with |
+| --- | --- | --- |
+| A student or researcher | Compare papers with web coverage and check which dates, claims and caveats survive the comparison. | A brief with passages you can trace back to their sources. |
+| A founder or product team | Weigh two options and see whether losing one source changes the recommendation. | A decision you can explain to a teammate, including where it is fragile. |
+| A journalist or analyst | Follow a statistic across publishers and look for a change in wording, certainty or scope. | A shortlist of claims to check before publishing. |
+| A hackathon participant or job seeker | Find opportunities that match your skills, inspect deadline details and track preparation. | A personal shortlist with next steps. |
+
+## Feature guide
+
+### 01 · Research a question
+
+| Feature | What it does | Why it helps |
+| --- | --- | --- |
+| **Auto, Deep research and Local reasoning** | Auto tries supported local problems first. Deep research searches external sources. Local reasoning keeps the main prompt on your device. | Choose when you need fresh evidence and when a calculation is enough. |
+| **Multi-source research** | Searches web articles, academic records and background material through Produck, merges duplicate links and ranks relevant passages. | Read different kinds of evidence in one place and spend less time switching tabs. |
+| **Explanations, comparisons and trade-offs** | Organizes available passages around the question, including mechanisms, competing options, benefits and drawbacks. | Spot which side of a comparison still lacks evidence. |
+| **Follow-up questions** | Ask for a shorter answer, a deeper explanation or another angle within the current report. Request a fresh search for updates. | Keep the context and reuse sources without paying for a new search on every follow-up. |
+| **Step-by-step reasoning** | Solves supported problems involving percentages, ratios, averages, unit costs, travel time and logical ordering. | Check the intermediate steps and catch a mistaken input. |
+
+### 02 · Check the evidence
+
+| Feature | What it does | Why it helps |
+| --- | --- | --- |
+| **Citations and source breakdown** | Opens the passage behind a numbered reference and shows which retrieved sources were cited. | See where a claim came from and how much of the available evidence shaped the answer. |
+| **Fact check and evidence confidence** | Compares wording across publishers and flags differences in figures, direction or negation for review. | Direct your attention to claims that deserve a closer read. Agreement alone cannot establish truth. |
+| **Claim Mutation Tracker** | Compares related excerpts against a selected reference and highlights changes in numbers, dates and certainty words. | Notice when a tentative finding becomes a confident headline or when a number loses context. |
+| **Challenge Mode** | Searches for exceptions and counterevidence to one selected passage through Exa and Tavily. | Test the part of an argument you most depend on. |
+| **Evidence Radar** | Scans the current brief and saved reports locally, groups matching passages and suggests gaps to investigate. | Reuse earlier research and decide whether a paid search is worth it. |
+| **Source timeline and freshness** | Orders dated sources, separates undated material and warns when the evidence may be too old for a current question. | Distinguish a recent publication from an older finding. |
+| **What changed?** | Compares links and selected passages against a saved report or an earlier version after refresh. | Review the differences without rereading both reports from scratch. |
+
+### 03 · Make and stress-test a decision
+
+| Feature | What it does | Why it helps |
+| --- | --- | --- |
+| **Decision assistant** | In a two-option comparison, assign weights to priorities and link each one to a cited passage. Flagged passages are excluded from scoring. | Make your priorities explicit and show which evidence supports each choice. |
+| **Decision stress test** | Recalculates the score with each contributing publisher removed in turn. | Find out whether your preferred option depends on a single source. |
+| **Butterfly Effect Engine** | Models a starting change and two downstream effects. Edit the variables, direction and percentage passed to each step. | Explore how a small change could grow, shrink or reverse under your assumptions. |
+| **What-If Lab** | Compares fixed and per-unit costs, charts the break-even point and tests a 20% shift in usage. | See when a subscription becomes cheaper than paying as you go. Download the calculation for review. |
+
+> **How to read a result**
+>
+> A citation shows what a publisher said. A decision score reflects the priorities you chose. A scenario shows what follows if your assumptions hold. Each answers a different question.
+
+### 04 · Personalize, plan and share
+
+| Feature | What it does | Why it helps |
+| --- | --- | --- |
+| **Feedback and re-ranking** | Rate passages and re-rank existing findings using feedback stored in the browser. Clear ratings whenever you want. | Teach Aether which passages you find useful without running another search. |
+| **Opportunity discovery** | Finds hackathons, internships and scholarships and ranks matches using your interests, location and experience. | Build a relevant shortlist instead of sorting through every listing. |
+| **Deadline checks and My plan** | Reads the linked listing for deadline language, distinguishes application, registration and submission dates when available, and lets you track preparation tasks. | Catch conflicting dates early and keep track of what remains. Confirm important dates with the organizer. |
+| **Saved research** | Keeps up to eight report snapshots in the current browser, including selected claims and scenario inputs. | Resume an investigation or compare it with a later update. |
+| **Copy, download and print** | Copy an answer with citations, download a text brief or print an expanded report to PDF. | Share the evidence behind a recommendation in a format your team can use. |
+
+### Access and reliability
+
+- **Start without a key.** The interactive demo uses saved passages. Local calculations, scenario changes and saved-source scans run without new Produck calls.
+- **Know when a search costs credits.** The hosted app offers five sponsored searches or deadline checks per browser each day while sponsor credits are available. You can connect your own key after that.
+- **Keep working during interruptions.** Aether can show partial provider results and clearly labelled cached research for a recently repeated query. A new topic still needs live access.
+- **Control local data.** Saved briefs and feedback stay in the browser. Live searches send the query to Produck and its providers. Remove sensitive snapshots from shared devices.
 
 ## Try it in one minute
 
