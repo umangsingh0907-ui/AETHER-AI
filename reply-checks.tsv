@@ -1,0 +1,17 @@
+question	evidence	required
+How many bikes were repaired?	The volunteers repaired 38 bikes during the weekend.	38|bike
+Where was the festival held?	The festival was held in Bhopal during the monsoon.	Bhopal
+Who founded the club?	The chess club was founded by Riya Patel in 1998.	Riya Patel
+When did the library open?	The library opened in 1974 and moved in 2009.	1974
+What is the admission fee?	The admission fee is 65 rupees including a guided tour.	65|rupees
+How long is the trip?	The trip takes nine hours including rest stops.	nine|hour
+What was the reason for the closure?	The tunnel was closed because of a landslide.	landslide
+How much does the machine cost?	The machine runs on batteries and weighs 14 kg.	not|cost
+What is the event date?	The organizers published the venue but no event date.	not|date
+What is a telescope?	A telescope is an instrument used to observe distant objects.	distant|object
+How does a filter work?	A filter removes dust by trapping particles in a layer of fabric.	particle|fabric
+How many flights were cancelled?	Only 7 of 53 scheduled flights were cancelled due to fog.	7|flight
+When does enrollment close?	Enrollment closes on 22 August 2028 for new applicants.	22 August 2028
+How much did exports increase?	Exports increased by 16 percent compared with the previous year.	16|percent
+Who financed the project?	The report lists the project goals without identifying any funder.	not|fund
+Where did the race start?	The race started in Surat and ended in Mumbai.	Surat

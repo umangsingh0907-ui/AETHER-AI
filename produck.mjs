@@ -101,7 +101,7 @@ async function answerFromSources(query){
   const task=queue.then(()=>warmModel().ask(question,texts))
   queue=task.catch(()=>{})
   const result=await task
-  return [{url:'local-answer',source:'Aether',scores:result.scores,short:result.short}]
+  return [{url:'local-answer',source:'Aether',scores:result.scores,replies:result.replies}]
 }
 
 function transient(error){

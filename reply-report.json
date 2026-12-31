@@ -1,0 +1,238 @@
+{
+  "parameters": 229376,
+  "examples": 96,
+  "before": [
+    {
+      "question": "How many bikes were repaired?",
+      "evidence": "The volunteers repaired 38 bikes during the weekend.",
+      "reply": "The volunteers repaired 38 bikes during the weekend.",
+      "required": "38|bike",
+      "passed": true
+    },
+    {
+      "question": "Where was the festival held?",
+      "evidence": "The festival was held in Bhopal during the monsoon.",
+      "reply": "Bhopal.",
+      "required": "Bhopal",
+      "passed": false
+    },
+    {
+      "question": "Who founded the club?",
+      "evidence": "The chess club was founded by Riya Patel in 1998.",
+      "reply": "Riya Patel.",
+      "required": "Riya Patel",
+      "passed": false
+    },
+    {
+      "question": "When did the library open?",
+      "evidence": "The library opened in 1974 and moved in 2009.",
+      "reply": "The library opened in 1974 and moved in 2009.",
+      "required": "1974",
+      "passed": true
+    },
+    {
+      "question": "What is the admission fee?",
+      "evidence": "The admission fee is 65 rupees including a guided tour.",
+      "reply": "The admission fee is 65 rupees including a guided tour.",
+      "required": "65|rupees",
+      "passed": true
+    },
+    {
+      "question": "How long is the trip?",
+      "evidence": "The trip takes nine hours including rest stops.",
+      "reply": "The trip takes nine hours including rest stops.",
+      "required": "nine|hour",
+      "passed": true
+    },
+    {
+      "question": "What was the reason for the closure?",
+      "evidence": "The tunnel was closed because of a landslide.",
+      "reply": "The tunnel was closed because of a landslide.",
+      "required": "landslide",
+      "passed": true
+    },
+    {
+      "question": "How much does the machine cost?",
+      "evidence": "The machine runs on batteries and weighs 14 kg.",
+      "reply": "The machine costs 14 kg.",
+      "required": "not|cost",
+      "passed": false
+    },
+    {
+      "question": "What is the event date?",
+      "evidence": "The organizers published the venue but no event date.",
+      "reply": "The organizers published the venue but no event date.",
+      "required": "not|date",
+      "passed": false
+    },
+    {
+      "question": "What is a telescope?",
+      "evidence": "A telescope is an instrument used to observe distant objects.",
+      "reply": "A telescope is an instrument used to observe distant objects.",
+      "required": "distant|object",
+      "passed": true
+    },
+    {
+      "question": "How does a filter work?",
+      "evidence": "A filter removes dust by trapping particles in a layer of fabric.",
+      "reply": "A filter removes dust by trapping particles in a layer of fabric.",
+      "required": "particle|fabric",
+      "passed": true
+    },
+    {
+      "question": "How many flights were cancelled?",
+      "evidence": "Only 7 of 53 scheduled flights were cancelled due to fog.",
+      "reply": "Only 7 of 53 scheduled flights were cancelled due to fog.",
+      "required": "7|flight",
+      "passed": true
+    },
+    {
+      "question": "When does enrollment close?",
+      "evidence": "Enrollment closes on 22 August 2028 for new applicants.",
+      "reply": "Enrollment closes on 22 August 2028 for new applicants.",
+      "required": "22 August 2028",
+      "passed": true
+    },
+    {
+      "question": "How much did exports increase?",
+      "evidence": "Exports increased by 16 percent compared with the previous year.",
+      "reply": "Exports increased by 16 percent compared with the previous year.",
+      "required": "16|percent",
+      "passed": true
+    },
+    {
+      "question": "Who financed the project?",
+      "evidence": "The report lists the project goals without identifying any funder.",
+      "reply": "The report lists the project goals without identifying any funder.",
+      "required": "not|fund",
+      "passed": false
+    },
+    {
+      "question": "Where did the race start?",
+      "evidence": "The race started in Surat and ended in Mumbai.",
+      "reply": "Surat.",
+      "required": "Surat",
+      "passed": false
+    }
+  ],
+  "losses": [
+    1.3203,
+    1.2019,
+    1.0643,
+    0.9641
+  ],
+  "after": [
+    {
+      "question": "How many bikes were repaired?",
+      "evidence": "The volunteers repaired 38 bikes during the weekend.",
+      "reply": "The volunteers repaired 38 bikes.",
+      "required": "38|bike",
+      "passed": true
+    },
+    {
+      "question": "Where was the festival held?",
+      "evidence": "The festival was held in Bhopal during the monsoon.",
+      "reply": "The festival was held in Bhopal.",
+      "required": "Bhopal",
+      "passed": true
+    },
+    {
+      "question": "Who founded the club?",
+      "evidence": "The chess club was founded by Riya Patel in 1998.",
+      "reply": "Riya Patel founded the club.",
+      "required": "Riya Patel",
+      "passed": true
+    },
+    {
+      "question": "When did the library open?",
+      "evidence": "The library opened in 1974 and moved in 2009.",
+      "reply": "The library opened in 1974.",
+      "required": "1974",
+      "passed": true
+    },
+    {
+      "question": "What is the admission fee?",
+      "evidence": "The admission fee is 65 rupees including a guided tour.",
+      "reply": "The admission fee is 65 rupees.",
+      "required": "65|rupees",
+      "passed": true
+    },
+    {
+      "question": "How long is the trip?",
+      "evidence": "The trip takes nine hours including rest stops.",
+      "reply": "The trip is nine hours.",
+      "required": "nine|hour",
+      "passed": true
+    },
+    {
+      "question": "What was the reason for the closure?",
+      "evidence": "The tunnel was closed because of a landslide.",
+      "reply": "The tunnel was closed because of a landslide.",
+      "required": "landslide",
+      "passed": true
+    },
+    {
+      "question": "How much does the machine cost?",
+      "evidence": "The machine runs on batteries and weighs 14 kg.",
+      "reply": "The cost is unknown.",
+      "required": "not|cost",
+      "passed": false
+    },
+    {
+      "question": "What is the event date?",
+      "evidence": "The organizers published the venue but no event date.",
+      "reply": "The venue is unknown.",
+      "required": "not|date",
+      "passed": false
+    },
+    {
+      "question": "What is a telescope?",
+      "evidence": "A telescope is an instrument used to observe distant objects.",
+      "reply": "A telescope is an instrument used to observe distant objects.",
+      "required": "distant|object",
+      "passed": true
+    },
+    {
+      "question": "How does a filter work?",
+      "evidence": "A filter removes dust by trapping particles in a layer of fabric.",
+      "reply": "A filter removes dust by trapping particles in a layer of fabric.",
+      "required": "particle|fabric",
+      "passed": true
+    },
+    {
+      "question": "How many flights were cancelled?",
+      "evidence": "Only 7 of 53 scheduled flights were cancelled due to fog.",
+      "reply": "Only 7 of 53 flights were cancelled.",
+      "required": "7|flight",
+      "passed": true
+    },
+    {
+      "question": "When does enrollment close?",
+      "evidence": "Enrollment closes on 22 August 2028 for new applicants.",
+      "reply": "Enrollment closes on 22 August 2028.",
+      "required": "22 August 2028",
+      "passed": true
+    },
+    {
+      "question": "How much did exports increase?",
+      "evidence": "Exports increased by 16 percent compared with the previous year.",
+      "reply": "Exports increased by 16 percent compared with the previous year.",
+      "required": "16|percent",
+      "passed": true
+    },
+    {
+      "question": "Who financed the project?",
+      "evidence": "The report lists the project goals without identifying any funder.",
+      "reply": "The funder does not identify any funder.",
+      "required": "not|fund",
+      "passed": true
+    },
+    {
+      "question": "Where did the race start?",
+      "evidence": "The race started in Surat and ended in Mumbai.",
+      "reply": "The race started in Surat.",
+      "required": "Surat",
+      "passed": true
+    }
+  ]
+}

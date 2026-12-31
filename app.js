@@ -666,8 +666,10 @@ async function composeAnswer(report,question,isFollowUp=false){
     if(intent.current)ranked.sort((a,b)=>b.freshness-a.freshness)
     const reranked=intent.overview?outline(ranked):ranked
     turn.lines=answerLines(reranked.length>=turn.lines.length?reranked:available,intent)
-    const short=result.items[0].short
-    if(short&&turn.lines[0].quote.includes(short))turn.short=short
+    const lead=turn.lines[0]
+    const position=selected.findIndex(f=>f.index===lead.index&&f.quote===lead.quote)
+    const short=result.items[0].replies?.[position]
+    if(short&&!intent.sides&&!intent.tradeoffs&&!intent.current)turn.short=short
     turn.ranked=true
   }catch{
     report.notice='Showing source excerpts ranked without the local model.'
@@ -991,6 +993,7 @@ function renderReport(){
     lines.splice(lines.length-2,0,'## '+turn.question)
     if(!turn.lines.length)answer.append(node('p','No supported answer found in these passages.'))
     lines.splice(lines.length-2,0,note)
+    if(turn.short&&!turn.intent.summary)lines.splice(lines.length-2,0,turn.short+' ['+(turn.lines[0].index+1)+']')
     let evidence=answer
     if(turn.points?.length){
       for(const {text,line} of turn.points){
