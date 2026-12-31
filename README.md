@@ -83,3 +83,11 @@ Open the lab below the research bar, or launch it from a comparison report. Repo
 The research bar can solve four narrow question types locally. A small classifier trained on 80 phrases selects a calculation or ordering routine. Arithmetic and ordering use explicit rules. Unsupported questions can still go to Produck. Try “Price 1200 with 20% discount then 18% GST”, “500 g at 90 or 1 kg at 160, which is cheaper?”, “Percentage change from 75 to 60”, or “Ria is faster than Sam. Sam is faster than Tom. Who is fastest?”. Use single-word names for ranking. Verify that the displayed steps match your inputs.
 
 Run `node reason-train.mjs` to rebuild the classifier and `node reason-checks.mjs` to check the local reasoning and lab.
+
+## Challenge a finding
+
+Choose a cited passage in Challenge Mode and confirm **Find counterevidence**. Aether sends a focused search through its existing Produck Exa and Tavily integration. This may consume credits. It compares excerpts from up to three other sites with the original. Similar language, different figures and opposite wording are review signals. They cannot prove a claim true or false. Save the report after a challenge to keep the comparison locally.
+
+The **Decision stress test** recalculates your score after excluding each contributing site. A flagged passage is excluded from the score. **What changed?** compares links and selected passages with a saved report or the previous version after a refresh. **Source timeline** sorts publication dates with undated items last. **Copy with citations** includes the cited links. Use **Preview or copy manually** when clipboard access is restricted. These four tools run on existing evidence.
+
+Run `node research-checks.mjs` for offline tests including conflicting claims, excluded sites, comparison links and saved challenge results.

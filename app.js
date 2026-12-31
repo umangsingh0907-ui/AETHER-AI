@@ -896,7 +896,7 @@ function checkClaims(report){
       if(!prior||similarity>prior.similarity)matches.set(p.host,{...p,similarity,flag})
     }
     const related=[...matches.values()].sort((a,b)=>Number(!!b.flag)-Number(!!a.flag)||b.similarity-a.similarity)
-    const review=related.some(p=>p.flag)
+    const review=related.some(p=>p.flag)||report.challenges?.some(h=>h.quote===line.quote&&h.review)
     const strength=review?'Review':related.length>=2?'Stronger':related.length?'Moderate':'Limited'
     return {...line,related,strength}
   })
@@ -928,6 +928,9 @@ function savedReports(){
 function rememberReport(report){
   const {question,time,intent,turns,findings,decision,sources}=report
   const snapshot={question,time,intent,turns,findings,decision,sources:sources.map(({contextId,...s})=>s),warnings:reportStatus}
+  snapshot.challenges=report.challenges||[]
+  snapshot.selectedClaim=report.selectedClaim
+  snapshot.baseline=report.baseline
   const rows=[snapshot,...savedReports().filter(r=>r.question!==question)].slice(0,8)
   localStorage.setItem(memoryKey,JSON.stringify(rows))
   renderMemory()
@@ -965,6 +968,273 @@ function renderMemory(){
   }
 }
 
+function challengeQuery(quote){
+  const focus=quote.replace(/https?:\/\/\S+|\S+@\S+/gi,'').replace(/\s+/g,' ').trim()
+  return 'Counterevidence, exceptions and limitations: '+focus.slice(0,320)
+}
+
+function assessChallenge(claim,sources,items){
+  const original=publisher(sources[claim.index])
+  const known=new Set(sources.map(s=>s.url.split(/[?#]/)[0]))
+  const topic=claimWords(claim.quote)
+  const unique=new Map()
+  const seen=new Set([claim.quote.toLowerCase()])
+  for(const hit of items){
+    if(!/^https?:\/\//i.test(hit.url)||!URL.canParse(hit.url)||known.has(hit.url.split(/[?#]/)[0]))continue
+    const site=publisher(hit)
+    if(site===original||site.endsWith('.'+original)||original.endsWith('.'+site))continue
+    const text=String(hit.description||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+    for(const raw of text.split(/(?<=[.!?])\s+/)){
+      const quote=raw.trim()
+      if(quote.length<32||quote.length>380||!/[.!]$/.test(quote)||/subscribe|cookie|click here|search the site|https?:|copyright|sign in|\.\.\.|…|@/i.test(quote))continue
+      if(seen.has(quote.toLowerCase()))continue
+      const tokens=claimWords(quote)
+      const shared=[...topic].filter(t=>tokens.has(t)&&!(/^\d+$/.test(t))).length
+      const score=overlap(tokens,topic)
+      if(shared<Math.max(2,Math.ceil(topic.size*.22))||score<.27)continue
+      seen.add(quote.toLowerCase())
+      const signal=conflictSignals(claim.quote,quote)
+      if(score>.96&&!signal)continue
+      const caveat=/\b(however|except|unless|limitation\w*|varies|depends|in contrast|mixed|uncertain|challeng\w*|not always|only when|lack of|disadvantage\w*)\b/i.test(quote)
+      const review=!!signal&&signal!=='Figure not repeated'&&score>=.48&&shared>=3
+      const label=review?signal:caveat?'Possible limitation':signal?'Check context':'Related evidence'
+      const priority=score+Number(review)*2+Number(caveat)
+      const previous=unique.get(site)
+      if(!previous||priority>previous.priority){
+        const {url,source,published,year}=hit
+        unique.set(site,{site,url,source,published,year,quote,review,label,priority})
+      }
+    }
+  }
+  const evidence=[...unique.values()].sort((a,b)=>b.priority-a.priority).slice(0,3)
+  return {evidence,review:evidence.some(e=>e.review),scanned:items.length}
+}
+
+function challengeConclusion(result){
+  if(result.review)return 'Review before deciding. Check whether the figures, dates and conditions are comparable.'
+  if(!result.evidence.length)return 'Inconclusive. No sufficiently similar passage from another site was found.'
+  if(result.evidence.some(e=>e.label==='Possible limitation'))return 'A possible exception surfaced. Check whether it applies to your situation.'
+  return 'Related evidence found. No clear conflict detected in these excerpts.'
+}
+
+function stressDecision(rows,checks,sources,sides){
+  const base=decide(rows,checks)
+  const hosts=new Set(base.used.map(r=>publisher(sources[r.index])))
+  if(!hosts.size)return []
+  return [...hosts].map(host=>{
+    const filtered=rows.filter(r=>checks[r.claim]&&publisher(sources[checks[r.claim].index])!==host)
+    const test=decide(filtered,checks)
+    const result=!test.used.length?'no evidence left':test.winner===null?'tie':sides[test.winner]
+    return {host,changed:test.winner!==base.winner||!test.used.length,
+      text:'Without '+host+' → '+result+' ('+test.totals.join(' vs ')+')'}
+  })
+}
+
+function challengePanel(report,checks,area,lines,ref){
+  if(!checks.length)return
+  const history=report.challenges??=[]
+  const box=node('section','')
+  box.className='challenge'
+  const heading=node('div','')
+  heading.append(node('h3','Challenge Mode'),node('small','Exa + Tavily via Produck'))
+  const pick=node('select','')
+  pick.setAttribute('aria-label','Claim to challenge')
+  checks.forEach((c,i)=>{
+    const option=node('option','Claim '+(i+1)+' · '+c.quote.slice(0,70)+(c.quote.length>70?'…':''))
+    option.value=String(i)
+    pick.append(option)
+  })
+  const current=checks.findIndex(c=>c.quote===report.selectedClaim)
+  pick.selectedIndex=current<0?0:current
+  const display=node('div','')
+  const status=node('p','')
+  status.setAttribute('role','status')
+  const go=node('button','Find counterevidence ↗')
+  go.className='primary'
+  const caveat='These checks compare wording. Differences can reflect scope or date. No conflict does not prove a claim.'
+  const paint=()=>{
+    const c=checks[pick.selectedIndex]
+    const saved=history.find(h=>h.quote===c.quote)
+    const base=node('div','')
+    base.className='claim-original'
+    base.append(node('strong','Original claim'),node('blockquote',c.quote),ref(c.index))
+    display.replaceChildren(base)
+    status.textContent=report.challengeError||''
+    go.hidden=!!saved
+    go.disabled=!!report.composing||!!report.challengeBusy||!live
+    pick.disabled=!!report.challengeBusy
+    if(report.challengeBusy)status.textContent='Looking for exceptions and conflicting evidence…'
+    if(!saved)return
+    const side=node('div','')
+    side.className='claim-response'
+    side.append(node('strong',challengeConclusion(saved)))
+    for(const e of saved.evidence){
+      const block=node('blockquote',e.quote+' ')
+      block.append(citation(e,e.site+' · '+sourceDate(e)+' ↗'))
+      side.append(node('b',e.label),block)
+    }
+    display.append(side)
+    status.textContent=saved.scanned+' search results · '+saved.evidence.length+' other sites shown · '+saved.time+(saved.cached?' · Cached':'')+
+      (saved.providers?' · '+saved.providers:'')+(saved.warning?' · '+saved.warning:'')
+  }
+  pick.onchange=()=>{report.selectedClaim=checks[pick.selectedIndex].quote;report.challengeError='';paint()}
+  go.onclick=async()=>{
+    if(report.challengeBusy||report.composing)return
+    const c=checks[pick.selectedIndex]
+    if(history.some(h=>h.quote===c.quote))return
+    if(!confirm('Search for counterevidence to this passage? This sends the passage to Produck and may use credits.'))return
+    report.selectedClaim=c.quote
+    report.challengeBusy=true
+    report.challengeError=''
+    paint()
+    try{
+      const result=await post('/search',{query:challengeQuery(c.quote)})
+      if(!result.items?.length)throw Error('No results')
+      const assessment=assessChallenge(c,report.sources,result.items)
+      history.push({...assessment,quote:c.quote,time:new Date().toLocaleString(),cached:!!result.cached,
+        providers:[...new Set(result.items.map(s=>s.source))].join(', '),warning:(result.warnings||[]).join(' · ')})
+    }catch(error){
+      const reason=/504|timeout|timed out|temporarily unavailable/i.test(error.message)?'Provider timed out.':/connect|access|key|authorization/i.test(error.message)?'Reconnect Produck to run a new search.':'No usable search results.'
+      report.challengeError=reason+' Your report is unchanged. You can retry.'
+    }finally{
+      report.challengeBusy=false
+      if(brief===report&&researchMode){
+        render()
+        el('report').querySelector('.challenge')?.scrollIntoView({block:'nearest'})
+      }
+    }
+  }
+  box.append(heading,node('p','Look for exceptions to a claim without losing this report. A new search may use credits.'),pick,display,go,status,node('small',caveat))
+  area.append(box)
+  paint()
+  for(const item of history){
+    lines.push('','## Challenge · '+item.time,item.quote,challengeConclusion(item),caveat,
+      'Search results: '+item.scanned+' · '+item.providers,item.warning||'')
+    for(const e of item.evidence)lines.push(e.label+' — '+e.quote,e.site+' · '+sourceDate(e)+' · '+e.url)
+  }
+}
+
+function linkKey(url){
+  const link=new URL(url)
+  link.hash=''
+  for(const key of [...link.searchParams.keys()])if(/^(utm_|fbclid$|gclid$)/i.test(key))link.searchParams.delete(key)
+  return link.href
+}
+function baseline(report){
+  return {time:report.time,question:report.question,
+    sources:report.sources.map(({title,url,published,year})=>({title,url,published,year})),
+    quotes:report.turns[0]?.lines.map(l=>l.quote)||[]}
+}
+function changedEvidence(report,old){
+  const now=new Map(report.sources.map(s=>[linkKey(s.url),s]))
+  const prior=new Map(old.sources.map(s=>[linkKey(s.url),s]))
+  const added=[...now].filter(([id])=>!prior.has(id)).map(([,s])=>s)
+  const missing=[...prior].filter(([id])=>!now.has(id)).map(([,s])=>s)
+  const retained=now.size-added.length
+  const quotes=report.turns[0]?.lines.map(l=>l.quote)||[]
+  const before=old.quotes||old.turns?.[0]?.lines.map(l=>l.quote)||[]
+  return {added,missing,retained,quotes:quotes.filter(t=>!before.includes(t))}
+}
+
+function chronological(sources){
+  return sources.map((s,index)=>({s,index,date:s.published||String(s.year||'')}))
+    .sort((a,b)=>b.date.localeCompare(a.date))
+}
+function compareSnapshots(report,area,lines){
+  const versions=[report.baseline,...savedReports()].filter(Boolean)
+    .filter((s,i,all)=>!(s.question===report.question&&s.time===report.time)&&
+      all.findIndex(t=>s.question===t.question&&s.time===t.time)===i)
+  const box=node('details','')
+  box.className='change-view'
+  box.append(node('summary','What changed? · Compare reports'))
+  if(!versions.length){
+    box.append(node('p','Save this report, then run Latest updates to compare the sources and passages.'))
+  }else{
+    const pick=node('select','')
+    pick.setAttribute('aria-label','Compare against report')
+    const target=node('div','')
+    versions.forEach((v,i)=>pick.add(new Option(v.question+' · '+v.time,i)))
+    const preferred=versions.findIndex(v=>v.question===report.question)
+    pick.selectedIndex=report.baseline?0:Math.max(0,preferred)
+    const update=()=>{
+      const old=versions[pick.selectedIndex]
+      const {added,missing,retained,quotes}=changedEvidence(report,old)
+      const summary=added.length+' new links · '+retained+' shared · '+missing.length+' absent'
+      target.replaceChildren(node('strong',summary),node('p','These are differences between search results. An absent link does not mean a source was withdrawn.'))
+      const notes=['## What changed compared with '+old.question+' · '+old.time,summary]
+      for(const [label,group] of [['New in this report',added],['Only in the comparison report',missing]]){
+        if(!group.length)continue
+        const list=node('details','')
+        list.append(node('summary',label+' · '+group.length))
+        for(const s of group){
+          const p=node('p','')
+          p.append(citation(s,(s.title||publisher(s))+' · '+sourceDate(s)))
+          list.append(p)
+          notes.push(label+' · '+s.url)
+        }
+        target.append(list)
+      }
+      if(quotes.length){
+        target.append(node('p','Newly selected passages · '+quotes.length))
+        for(const text of quotes){
+          const l=report.turns[0].lines.find(item=>item.quote===text)
+          const p=node('blockquote',text+' ')
+          p.append(citation(report.sources[l.index],'['+(l.index+1)+']'))
+          target.append(p)
+          notes.push(text+' ['+(l.index+1)+']')
+        }
+      }
+      report.exportChanges=notes
+    }
+    pick.onchange=()=>{report.exportChanges=null;update()}
+    box.append(pick,target)
+    box.ontoggle=()=>{if(box.open)update()}
+    if(report.baseline)update()
+  }
+  area.append(box)
+  const timeline=node('details','')
+  const ordered=chronological(report.sources)
+  const dated=ordered.filter(item=>item.date).length
+  timeline.append(node('summary','Source timeline · '+dated+' dated of '+ordered.length),node('p','Publication dates, newest first. Dates do not necessarily indicate when an event occurred.'))
+  lines.push('','## Publication timeline')
+  for(const {s,index,date} of ordered){
+    const row=node('p','')
+    row.className='publication'
+    row.append(node('strong',date||'Undated'),citation(s,'['+(index+1)+'] '+(s.title||publisher(s))))
+    timeline.append(row)
+    lines.push((date||'Undated')+' · ['+(index+1)+'] '+publisher(s))
+  }
+  area.append(timeline)
+}
+
+function citedText(report){
+  const text=[report.question,report.time]
+  const refs=new Set()
+  for(const turn of report.turns){
+    if(turn.question!==report.question)text.push('',turn.question)
+    if(turn.points?.length){
+      for(const p of turn.points){
+        refs.add(p.line.index)
+        text.push(p.text+' ['+(p.line.index+1)+']')
+      }
+    }else turn.lines.forEach((l,i)=>{
+      refs.add(l.index)
+      text.push((i===0&&turn.short?turn.short:'“'+l.quote+'”')+' ['+(l.index+1)+']')
+    })
+  }
+  if(report.notice)text.push(report.notice)
+  for(const c of report.challenges||[]){
+    text.push('','Challenge: '+c.quote,challengeConclusion(c))
+    for(const e of c.evidence)text.push(e.label+' · '+e.quote+' '+e.url)
+  }
+  text.push('','Sources')
+  for(const i of refs){
+    const s=report.sources[i]
+    text.push('['+(i+1)+'] '+s.title+' · '+sourceDate(s)+' · '+s.url)
+  }
+  return text.join('\n')
+}
+
 function reportTools(report,panel,lines){
   const checks=checkClaims(report)
   const strength=assessment(checks)
@@ -985,6 +1255,7 @@ function reportTools(report,panel,lines){
   print.onclick=()=>window.print()
   top.append(node('b','Evidence confidence · '+strength),saveButton,print)
   area.append(top)
+  challengePanel(report,checks,area,lines,ref)
   const note='Based on overlapping wording across source sites. Similar text can be copied. Differences may reflect dates or scope. This is not a truth score.'
   const details=node('details','')
   details.open=report.checksOpen??false
@@ -999,7 +1270,8 @@ function reportTools(report,panel,lines){
     claim.append(ref(c.index))
     row.append(title,claim)
     lines.push((i+1)+'. '+c.strength+' — '+c.quote+' ['+(c.index+1)+']')
-    if(!c.related.length)row.append(node('p','No close match from another site in these results.'))
+    if(report.challenges?.some(h=>h.quote===c.quote&&h.review))row.append(node('p','Challenge Mode found a possible discrepancy. Review it above before using this claim.'))
+    else if(!c.related.length)row.append(node('p','No close match from another site in these results.'))
     for(const p of c.related.slice(0,3)){
       const label=p.flag||'Similar passage'
       const block=node('blockquote',p.quote+' ')
@@ -1021,6 +1293,7 @@ function reportTools(report,panel,lines){
     details.append(row)
   })
   area.append(details)
+  compareSnapshots(report,area,lines)
   const chart=node('details','')
   const cited=new Set(checks.map(c=>c.index))
   const series=[
@@ -1078,6 +1351,16 @@ function reportTools(report,panel,lines){
         advice.append(p)
       }
       report.exportDecision=['## Your decision criteria',text,...used.map(r=>r.label+' → '+sides[r.side]+' × '+r.weight+' ['+(r.index+1)+']')]
+      const stress=stressDecision(rows,checks,report.sources,sides)
+      if(stress.length){
+        const summary=stress.some(s=>s.changed)?'The result depends on at least one site.':'The outcome holds when any one site is removed.'
+        const test=node('section','')
+        test.className='stress-test'
+        test.append(node('strong','Decision stress test'),node('p',summary))
+        for(const item of stress)test.append(node('p',item.text))
+        advice.append(test)
+        report.exportDecision.push('','## Decision stress test',summary,...stress.map(s=>s.text))
+      }
       saveButton.textContent='Save research'
     }
     rows.forEach((r,i)=>{
@@ -1313,14 +1596,35 @@ function renderReport(){
   const exporting=brief
   exportButton.onclick=()=>{
     const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+' ('+sourceDate(s)+')'+' — '+s.url)
-    const blob=new Blob([[...lines,...(exporting.exportDecision||[]),'','## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
+    const blob=new Blob([[...lines,...(exporting.exportChanges||[]),...(exporting.exportDecision||[]),'','## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
     const download=node('a','')
     download.href=URL.createObjectURL(blob)
     download.download='Aether-research.txt'
     download.click()
     setTimeout(()=>URL.revokeObjectURL(download.href),1000)
   }
-  panel.append(exportButton)
+  const copy=node('button','Copy with citations')
+  copy.disabled=!!brief.composing||!brief.turns.length
+  const preview=node('details','')
+  const field=node('textarea','')
+  field.value=citedText(exporting)
+  field.readOnly=true
+  field.setAttribute('aria-label','Answer with citations')
+  field.rows=6
+  field.style.width='100%'
+  preview.append(node('summary','Preview or copy manually'),field)
+  preview.ontoggle=()=>{if(preview.open)field.select()}
+  copy.onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(field.value)
+      copy.textContent='Copied with citations'
+    }catch{
+      preview.open=true
+      field.select()
+    }
+  }
+  panel.append(exportButton,copy)
+  if(!copy.disabled)panel.append(preview)
   report.append(panel)
   sources.forEach((source,i)=>{
     const card=node('article','')
@@ -1379,7 +1683,11 @@ async function researchQuestion(question){
       if(update)
         question=(/today|aaj/i.test(question)?'Today: ':'Latest updates on ')+intent.subject
       brief={question,intent,sources,findings:analyse(question,sources,intent),turns:[],time:new Date().toLocaleString()}
-      if(update){brief.previous=previousReport.previous||previousReport;el('query').value=question}
+      if(update){
+        brief.baseline=baseline(previousReport)
+        brief.previous=previousReport.previous||previousReport
+        el('query').value=question
+      }
       void composeAnswer(brief,question)
     }
     else {brief=previousReport;reportStatus||='No matching sources. Try a different topic.'}

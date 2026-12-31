@@ -180,3 +180,24 @@ article a{margin-top:auto}
 #reasoning small{color:#97432b;letter-spacing:.06em}
 #reasoning li{padding:4px 0;line-height:1.5}
 @media(max-width:540px){.lab-grid{grid-template-columns:1fr 1fr}.lab-grid label:nth-child(3n+1){grid-column:1/-1}.lab-top button{padding:8px 12px}.lab-top{flex-wrap:wrap}}
+
+.challenge,.stress-test{border:1px solid #e4d4c5;background:#fffaf4;border-radius:16px;padding:clamp(14px,2vw,22px);margin:18px 0;overflow-wrap:anywhere}
+.challenge>div:first-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.challenge h3{font:400 24px Georgia,serif;margin:0;color:#803519}
+.challenge small{display:block;color:#715e50;line-height:1.5;font-size:13px}
+.challenge select{font:inherit;font-size:14px;width:100%;max-width:100%;padding:11px;background:#fffefa;color:#36291f;border:1px solid #decbbc;border-radius:10px;margin:12px 0}
+.challenge select+div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.claim-original,.claim-response{padding:16px;background:white;border-radius:12px;border-top:3px solid #c76a42;min-width:0}
+.claim-response{border-color:#606394;background:#f6f6fc}
+.challenge .claim-response b{display:block;color:#525685;font-size:13px;margin-top:16px}
+.challenge blockquote{border:0;background:none;padding:0;color:#352e2a;line-height:1.58}
+.challenge a{font-size:13px;display:block;margin-top:10px}
+.challenge button{margin:12px 0 0}
+.challenge p[role=status]{font-size:13px;color:#655046;margin:12px 0}
+.challenge button[hidden]{display:none}
+.stress-test{background:#f6f6fc;border-color:#dbd8eb}
+.change-view select{width:100%;min-width:0;max-width:100%;border:1px solid #decec0;border-radius:10px;background:white;color:#40352f;margin:12px 0;padding:10px;font:14px "Segoe UI",sans-serif}
+.change-view details{margin-top:8px}
+.analysis .publication{display:grid;grid-template-columns:94px minmax(0,1fr);gap:8px;border-left:2px solid #cd987e;padding:5px 0 5px 12px;overflow-wrap:anywhere}
+.publication strong{font-variant-numeric:tabular-nums;color:#874023}
+.brief>button+button{margin:8px}

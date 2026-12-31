@@ -157,3 +157,35 @@ try{
   assert.deepEqual(await synthesize('How many routes?',['The city has 12 routes.'],['2026-01-02']),[{text:'There are 12 routes.',source:1}])
 }finally{globalThis.fetch=original}
 console.log('Context, summaries and simulated GPT citations passed.')
+
+const lab=runInNewContext(code+'\n;({challengeQuery,assessChallenge,challengeConclusion,checkClaims,stressDecision,decide,chronological,changedEvidence,baseline,citedText,rememberReport,savedReports})',
+  {URL,reportStatus:'',el:()=>null,localStorage:{getItem(k){return this[k]},setItem(k,v){this[k]=v}}})
+const line={index:0,quote:'Insulation reduces energy consumption in urban schools.'}
+const src={url:'https://a.example/report',title:'Schools',published:'2025-01-01',description:line.quote}
+const other={url:'https://b.example/report',description:'Insulation does not reduce energy consumption in urban schools.',source:'exa'}
+const reviewCase={question:'Does insulation help?',time:'test',sources:[src],turns:[{question:'Does insulation help?',lines:[line]}]}
+const analysis=lab.assessChallenge(line,[src],[other,{...other,url:'https://b.example/same'},src,{...other,url:'https://press.a.example/report'},{...other,url:'javascript:void(0)'}])
+assert.equal(analysis.evidence.length,1)
+assert.equal(analysis.review,true)
+assert.match(lab.challengeConclusion(analysis),/Review/)
+assert.ok(lab.challengeQuery('a'.repeat(900)).length<=400)
+assert.match(lab.challengeConclusion(lab.assessChallenge(line,[src],[src])),/Inconclusive/)
+reviewCase.challenges=[{...analysis,quote:line.quote}]
+assert.equal(lab.checkClaims(reviewCase)[0].strength,'Review')
+assert.equal(lab.decide(priorities,lab.checkClaims(reviewCase)).used.length,0)
+const risk=lab.stressDecision([{claim:0,label:'A',side:0,weight:3},{claim:1,label:'B',side:1,weight:1}],
+  [{index:0},{index:1}],[src,other],['A','B'])
+assert.equal(risk[0].changed,true)
+assert.equal(risk[1].changed,false)
+const base=lab.baseline(reviewCase)
+const delta=lab.changedEvidence({...reviewCase,sources:[other,{...src,url:src.url+'?utm_source=new#note'}]},base)
+assert.equal(delta.added.length,1)
+assert.equal(delta.retained,1)
+assert.equal(delta.missing.length,0)
+assert.equal(delta.quotes.length,0)
+assert.equal(lab.chronological([other,src])[0].index,1)
+const copied=lab.citedText(reviewCase)
+assert.ok(copied.includes(src.url)&&copied.includes(other.url)&&copied.includes('[1]'))
+lab.rememberReport(reviewCase)
+assert.equal(lab.savedReports()[0].challenges[0].review,true)
+console.log('Challenge filters, decision sensitivity, snapshots, timeline, citations and saved reviews passed.')
