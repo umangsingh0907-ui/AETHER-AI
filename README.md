@@ -103,3 +103,9 @@ If a live search times out, the last successful result remains visible with its 
 Use **Auto** to try supported local problems first. **Local reasoning** keeps your main prompt on the device and asks for more detail if the format is unsupported. **Deep research** routes the question to source search. Enter sends a question. Shift+Enter adds a line. Open the sidebar to access saved reports and the What-If Lab.
 
 Local routines now also support ratios, arithmetic and weighted means, constant speed problems and short logical deductions. They use constrained English formats, including “All cats are mammals. Milo is a cat. Is Milo a mammal?” and “Divide 240 in the ratio 1:2:3”. Use explicit inputs and check the calculation steps. The base language model stays frozen during passage-ranking training.
+
+### Research beyond answers. Explore consequences.
+
+Open a cited report and choose a reference claim. The Butterfly Effect Engine lets you rename three variables and adjust a starting percentage and two signed pass-through rates. A 20% change with −60% and 80% pass-through produces −12% and −9.6%. These values illustrate your assumptions. The tool does not infer causality from articles.
+
+Select Trace this claim to open the Claim Mutation Tracker. It compares matching passages from the report, saved research and Produck Challenge Mode results against one reference. Dates order the comparisons. Number and wording differences are cues for manual review and cannot establish copying. Opening the tools uses no new API credits. Review in Challenge Mode lets you choose whether to run a new search. Save research keeps the inputs locally. Download includes tools you opened.

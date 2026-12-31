@@ -218,3 +218,14 @@ assert.match(challengeFailure(Error('Daily free searches used')),/allowance/)
 assert.match(challengeFailure(Error('Check your Produck key.')),/Reconnect/)
 console.log('Evidence gaps and timeouts, quota and reconnection guidance passed.')
 assert.equal(evidenceGaps({quote:'On 28 December the change was 19.9%.'},{evidence:[{quote:'It was 19.9 percent.'}]},src).length,0)
+const toolsForReports=runInNewContext(code+'\n;({rippleValues,mutationRows,compareExcerpts})',{URL,localStorage:{getItem:()=>null}})
+assert.deepEqual([...toolsForReports.rippleValues(20,[-60,80])],[20,-12,-9.6])
+assert.deepEqual([...toolsForReports.rippleValues(-10,[0,-50])].map(Math.abs),[10,0,0])
+assert.equal(toolsForReports.compareExcerpts('20 percent','20%')[0],'Different wording')
+assert.equal(toolsForReports.compareExcerpts('may reduce by 20%','will not reduce by 10%').length,3)
+const versions=toolsForReports.mutationRows(sample,{index:0,quote:claim,related:[]},{evidence:[
+  {url:'https://b.test',quote:claim},{url:'https://b.test/?utm_source=test',quote:claim},
+  {url:'javascript:void(0)',quote:claim},{url:'https://c.test',year:2024,quote:claim},
+  {url:'https://d.test',year:2022,quote:claim}]})
+assert.deepEqual(versions.slice(1).map(r=>r.date).join(','),'2022,2024,')
+console.log('Scenario and mutation checks passed')

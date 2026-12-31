@@ -351,7 +351,7 @@ function switchView(view){
   el('preferences').hidden=researchMode
   renderMemory()
   el('headline').textContent=researchMode?'What are we exploring today?':'Find your next opportunity'
-  el('intro').textContent=researchMode?'Explore papers and web articles with a source for each answer.':'Explore hackathons, internships and scholarships that fit your skills.'
+  el('intro').textContent=researchMode?'Research beyond answers. Explore consequences.':'Explore hackathons, internships and scholarships that fit your skills.'
   el('query').placeholder=researchMode?'Ask Aether anything…':'Search opportunities'
   for(const id of ['modeLabel','toolsToggle'])el(id).hidden=!researchMode
   modeHint()
@@ -1095,6 +1095,8 @@ function rememberReport(report){
   snapshot.challenges=report.challenges||[]
   snapshot.selectedClaim=report.selectedClaim
   snapshot.baseline=report.baseline
+  snapshot.scenario=report.scenario
+  snapshot.trackedQuote=report.trackedQuote
   const rows=[snapshot,...savedReports().filter(r=>r.question!==question)].slice(0,8)
   localStorage.setItem(memoryKey,JSON.stringify(rows))
   renderMemory()
@@ -1495,6 +1497,161 @@ function citedText(report){
   return text.join('\n')
 }
 
+function rippleValues(change,links){
+  const values=[change]
+  for(const link of links)values.push(values.at(-1)*link/100)
+  return values
+}
+
+function compareExcerpts(anchor,other){
+  const numbers=t=>[...new Set(t.replace(/(\d)\s*(percent\b|%)/gi,'$1%').match(/[+-]?\d+(?:[.,]\d+)*%?/g)||[])].sort()
+  const year=n=>/^(19|20)\d\d$/.test(n)
+  const figures=t=>numbers(t).filter(n=>!year(n)).join(', ')
+  const years=t=>numbers(t).filter(year).join(', ')
+  const modal=t=>[...new Set(t.toLowerCase().match(/\b(?:may|might|could|possibly|likely|will|must|always|certainly)\b/g)||[])].sort().join(', ')
+  const negative=t=>/\b(?:no|never|not|cannot|without)\b|n['’]t\b/i.test(t)
+  const flags=[]
+  for(const [name,read] of [['Numbers',figures],['Possible years',years],['Certainty words',modal]]){
+    const a=read(anchor),b=read(other)
+    if(a!==b)flags.push(name+' · '+(a||'none')+' → '+(b||'none'))
+  }
+  if(negative(anchor)!==negative(other))flags.push('Negation '+(negative(other)?'added':'removed'))
+  if(!flags.length)flags.push(anchor.trim()===other.trim()?'Same excerpt':'Different wording')
+  return flags
+}
+
+function mutationRows(report,c,radar){
+  const seen=new Set()
+  const results=[]
+  const history=(report.challenges||[]).filter(h=>h.quote===c.quote).flatMap(h=>h.evidence||[])
+  for(const s of [{...report.sources[c.index],quote:c.quote},...history,
+    ...c.related.map(p=>({...report.sources[p.index],quote:p.quote})),...radar.evidence]){
+    if(!s.quote||!/^https?:\/\//i.test(s.url)||!URL.canParse(s.url)||seen.has(linkKey(s.url)))continue
+    seen.add(linkKey(s.url))
+    results.push({...s,date:String(s.published||s.year||''),flags:results.length?compareExcerpts(c.quote,s.quote):['Reference claim']})
+  }
+  return results.slice(0,1).concat(results.slice(1).sort((a,b)=>Number(!a.date)-Number(!b.date)||a.date.localeCompare(b.date)))
+}
+
+function explorationTools(report,checks,area,saveButton){
+  if(!checks.length)return
+  function section(title,hint){
+    const box=node('details','')
+    box.className='explore'
+    box.name='exploration'
+    const head=node('summary',title)
+    head.append(node('small',hint))
+    box.append(head)
+    area.append(box)
+    return box
+  }
+  const engine=section('Butterfly Effect Engine','Model a chain of consequences')
+  const tracker=section('Claim Mutation Tracker','Compare wording across sources')
+  const dirty=()=>{saveButton.textContent='Save research'}
+  const select=node('select','')
+  select.setAttribute('aria-label','Reference claim for both tools')
+  checks.forEach((c,i)=>select.append(node('option','Claim '+(i+1)+' · '+c.quote.slice(0,72))))
+  select.selectedIndex=Math.max(0,checks.findIndex(c=>c.quote===report.trackedQuote))
+  const context=node('blockquote','')
+  const shared=node('div','')
+  shared.append(node('small','Reference for both tools'),select,context)
+  const topic=report.intent?.subject||report.question
+  const labels=/\b(solar|wind|electricity)\b/i.test(topic)?['Renewable generation','Fossil generation','Power sector emissions']:
+    /\b(cars?|buses|fuel|traffic)\b/i.test(topic)?['Car journeys','Fuel demand','Tailpipe emissions']:
+    ['Demand','Workload','Operating costs']
+  const state=report.scenario??={labels,change:20,links:[labels[0]==='Renewable generation'?-60:60,80]}
+  const flow=node('div','')
+  const cards=state.labels.map((name,i)=>{
+    const card=node('div','')
+    card.className='ripple'
+    const label=node('input','')
+    label.type='text'
+    label.maxLength=60
+    label.value=name
+    label.setAttribute('aria-label','Variable '+(i+1))
+    label.oninput=()=>{state.labels[i]=label.value;dirty();update()}
+    const range=node('input','')
+    range.type='range'
+    range.min=i?-100:-50
+    range.max=i?100:50
+    range.value=i?state.links[i-1]:state.change
+    range.setAttribute('aria-label',i?'Pass-through to variable '+(i+1):'Starting change')
+    range.oninput=()=>{
+      if(i)state.links[i-1]=Number(range.value)
+      else state.change=Number(range.value)
+      dirty()
+      update()
+    }
+    const result=node('strong',''),caption=node('small',''),bar=node('div',''),fill=node('span','')
+    bar.append(fill)
+    card.append(caption,label,result,bar,range)
+    flow.append(card)
+    return {result,caption,fill}
+  })
+  const pct=n=>(n>0?'+':'')+Number(n.toFixed(3))+'%'
+  const note='Illustrative scenario. Edit the variables and assumptions. Each step takes a percentage of the previous change. Negative values reverse its direction. Sources provide context only.'
+  function update(){
+    const values=rippleValues(state.change,state.links)
+    const lines=['','## Butterfly Effect Engine',note,checks[select.selectedIndex].quote]
+    cards.forEach(({result,caption,fill},i)=>{
+      const value=values[i]
+      result.textContent=pct(value)
+      caption.textContent=i?'↳ Step '+i+' · '+pct(state.links[i-1])+' pass-through':'Starting change'
+      fill.style.width=Math.abs(value)+'%'
+      fill.style.left=(50+Math.min(value,0))+'%'
+      fill.style.background=value<0?'#7661a4':'#ba512d'
+      lines.push(caption.textContent+' · '+state.labels[i]+' '+pct(value))
+    })
+    report.exportEffects=lines
+  }
+  const trace=node('button','Trace this claim')
+  trace.onclick=()=>{tracker.open=true;tracker.scrollIntoView({block:'nearest'})}
+  engine.append(node('p',note),flow,trace)
+  const list=node('div','')
+  const caveat='Excerpts are compared with the reference, then listed oldest first where dates are known. Differences can reflect scope or timing. They do not prove copying or contradiction.'
+  tracker.append(node('p',caveat),list)
+  const more=node('button','Review in Challenge Mode')
+  more.onclick=()=>{
+    const pick=area.querySelector('.challenge select')
+    pick.selectedIndex=select.selectedIndex
+    pick.onchange()
+    pick.focus()
+  }
+  tracker.append(more)
+  function refresh(){
+    const c=checks[select.selectedIndex]
+    context.replaceChildren(document.createTextNode(c.quote+' '),citation(report.sources[c.index],'View source'))
+    if(engine.open||report.exportEffects)update()
+    if(!tracker.open&&!report.exportMutations)return
+    const rows=mutationRows(report,c,evidenceRadar(report,[c])[0])
+    list.replaceChildren()
+    const lines=['','## Claim Mutation Tracker',caveat]
+    for(const row of rows){
+      const item=node('div','')
+      item.className='mutation'
+      const title=publisher(row)+' · '+sourceDate(row)
+      item.append(citation(row,title),node('p',row.quote))
+      for(const flag of row.flags)item.append(node('small',flag))
+      lines.push(title+' '+row.url,row.quote,row.flags.join(' / '))
+      list.append(item)
+    }
+    if(rows.length<2){
+      const empty='No second matching excerpt yet. Try a counterevidence search in Challenge Mode via Produck.'
+      list.append(node('p',empty))
+      lines.push(empty)
+    }
+    report.exportMutations=lines
+  }
+  select.onchange=()=>{report.trackedQuote=checks[select.selectedIndex].quote;dirty();refresh()}
+  for(const box of [engine,tracker]){
+    box.ontoggle=()=>{
+      const visible=engine.open?engine:tracker.open?tracker:null
+      if(visible&&shared.parentNode!==visible)visible.insertBefore(shared,visible.children[1])
+      if(box.open)refresh()
+    }
+  }
+}
+
 function reportTools(report,panel,lines){
   const checks=checkClaims(report)
   const strength=assessment(checks)
@@ -1515,6 +1672,7 @@ function reportTools(report,panel,lines){
   print.onclick=()=>window.print()
   top.append(node('b','Evidence confidence · '+strength),saveButton,print)
   area.append(top)
+  explorationTools(report,checks,area,saveButton)
   challengePanel(report,checks,area,lines,ref)
   const note='Based on overlapping wording across source sites. Similar text can be copied. Differences may reflect dates or scope. This is not a truth score.'
   const details=node('details','')
@@ -1856,7 +2014,7 @@ function renderReport(){
   const exporting=brief
   exportButton.onclick=()=>{
     const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+' ('+sourceDate(s)+')'+' — '+s.url)
-    const blob=new Blob([[...lines,...(exporting.exportChanges||[]),...(exporting.exportDecision||[]),'','## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
+    const blob=new Blob([[...lines,...(exporting.exportChanges||[]),...(exporting.exportDecision||[]),...(exporting.exportEffects||[]),...(exporting.exportMutations||[]),'','## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
     const download=node('a','')
     download.href=URL.createObjectURL(blob)
     download.download='Aether-research.txt'
