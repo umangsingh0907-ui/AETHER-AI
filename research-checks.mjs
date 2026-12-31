@@ -229,3 +229,25 @@ const versions=toolsForReports.mutationRows(sample,{index:0,quote:claim,related:
   {url:'https://d.test',year:2022,quote:claim}]})
 assert.deepEqual(versions.slice(1).map(r=>r.date).join(','),'2022,2024,')
 console.log('Scenario and mutation checks passed')
+const {initialScenario,preferredClaim,compareExcerpts,mutationRows}=runInNewContext(code+'\n;({initialScenario,preferredClaim,compareExcerpts,mutationRows})',{URL,localStorage:{getItem:()=>null}})
+const rainfall=initialScenario('What happens to crop yields when rainfall decreases?')
+assert.equal(rainfall.change,-20)
+assert.equal(rainfall.labels[2],'Crop yield')
+assert.equal(initialScenario('How does remote work affect employee productivity?').labels[2],'Employee productivity')
+assert.equal(initialScenario('How do rising petrol prices affect fuel consumption?').links[0],-30)
+assert.equal(initialScenario('How does ocean warming affect coral growth?').labels[2],'coral growth')
+assert.equal(compareExcerpts('COVID-19 in May 2024','2024-07-17 浏览次数： 362')[0],'Different wording')
+assert.equal(compareExcerpts('fell by -10%','rose by 10%')[0],'Numbers · -10% → 10%')
+const fuelCheck={index:0,quote:'Fuel prices in Australia increased sharply in early 2026.',related:[]}
+const weak={evidence:[{url:'https://a.test',quote:'Rising fuel 2026 prices directly impact overall vehicle ownership costs.'}]}
+assert.equal(mutationRows(sample,fuelCheck,weak).length,1)
+const choices=[fuelCheck,{index:0,quote:claim,related:[],extra:true}]
+const scans=[weak,{evidence:[{url:'https://b.test',quote:claim.replace('20','40')}]}]
+assert.equal(preferredClaim(sample,choices,scans),1)
+assert.equal(preferredClaim({...sample,trackedQuote:fuelCheck.quote},choices,scans),0)
+assert.equal(compareExcerpts('Elevated CO 2 levels in C3 crops','CO2 levels')[0],'Different wording')
+const maizeCheck={index:0,quote:'Drought can reduce crop yields for maize.',related:[]}
+const crops={evidence:['rice','corn'].map(name=>({url:'https://'+name+'.test',quote:'Drought can reduce crop yields for '+name+'.'}))}
+assert.equal(mutationRows(sample,maizeCheck,crops).length,2)
+assert.equal(mutationRows(sample,maizeCheck,crops)[1].url,'https://corn.test')
+console.log('Live topic regressions, matching, dates and selection passed')

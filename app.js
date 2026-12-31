@@ -1003,7 +1003,9 @@ async function composeAnswer(report,question,isFollowUp=false){
     if(intent.sides||intent.tradeoffs)ranked.sort((a,b)=>selected.findIndex(f=>f.angle===a.angle)-selected.findIndex(f=>f.angle===b.angle))
     if(intent.current)ranked.sort((a,b)=>b.freshness-a.freshness)
     const reranked=intent.overview?outline(ranked):ranked
+    const originalLines=turn.lines
     turn.lines=answerLines(reranked.length>=turn.lines.length?reranked:available,intent)
+    turn.extraExcerpts=originalLines.filter(line=>!turn.lines.some(item=>item.quote===line.quote))
     const lead=turn.lines[0]
     const position=selected.findIndex(f=>f.index===lead.index&&f.quote===lead.quote)
     const short=result.items[0].replies?.[position]
@@ -1258,7 +1260,7 @@ function challengePanel(report,checks,area,lines,ref){
   const pick=node('select','')
   pick.setAttribute('aria-label','Claim to challenge')
   checks.forEach((c,i)=>{
-    const option=node('option','Claim '+(i+1)+' · '+c.quote.slice(0,70)+(c.quote.length>70?'…':''))
+    const option=node('option',(c.extra?'Source excerpt ':'Claim ')+(i+1)+' · '+c.quote.slice(0,70)+(c.quote.length>70?'…':''))
     option.value=String(i)
     pick.append(option)
   })
@@ -1504,11 +1506,14 @@ function rippleValues(change,links){
 }
 
 function compareExcerpts(anchor,other){
-  const numbers=t=>[...new Set(t.replace(/(\d)\s*(percent\b|%)/gi,'$1%').match(/[+-]?\d+(?:[.,]\d+)*%?/g)||[])].sort()
+  const numbers=t=>[...new Set(t.toLowerCase().replace(/(\d)\s*(percent\b|%)/g,'$1%')
+    .replace(/\b(?:co\s*2|ch\s*4|n\s*2\s*o|[a-z]+-?\d+)\b|(?:浏览次数|views?)\s*[:：]\s*\d+/gu,'')
+    .replace(/\b((?:19|20)\d\d)-\d\d-\d\d\b/g,'$1')
+    .match(/(?:(?<!\d)[+-])?\d+(?:[.,]\d+)*(?:%|\s*(?:million|billion|kg|km|kwh|hours?|usd)\b)?/g)||[])].sort()
   const year=n=>/^(19|20)\d\d$/.test(n)
   const figures=t=>numbers(t).filter(n=>!year(n)).join(', ')
   const years=t=>numbers(t).filter(year).join(', ')
-  const modal=t=>[...new Set(t.toLowerCase().match(/\b(?:may|might|could|possibly|likely|will|must|always|certainly)\b/g)||[])].sort().join(', ')
+  const modal=t=>[...new Set(t.toLowerCase().replace(/\bmay\s+\d+\b|\b\d+\s+may\b/g,'').match(/\b(?:may|might|could|possibly|likely|will|must|always|certainly)\b/g)||[])].sort().join(', ')
   const negative=t=>/\b(?:no|never|not|cannot|without)\b|n['’]t\b/i.test(t)
   const flags=[]
   for(const [name,read] of [['Numbers',figures],['Possible years',years],['Certainty words',modal]]){
@@ -1523,17 +1528,63 @@ function compareExcerpts(anchor,other){
 function mutationRows(report,c,radar){
   const seen=new Set()
   const results=[]
+  const meaningful=t=>[...claimWords(t)].filter(w=>!/^(?:finding|suggest|indicate|analysis|paper|author|researcher|effect|impact|examine|data|evidence|significant|statistically|positive|negative|these|this|our|they|which|with|have|has|are|the|and|for|\d+)$/.test(w))
+  const keywords=new Set(meaningful(c.quote))
+  const crops=text=>new Set((text.toLowerCase().match(/\b(?:corn|maize|rice|wheat|soybeans?|barley|sorghum)\b/g)||[]).map(x=>x==='corn'?'maize':x.replace(/s$/,'')))
+  const referenceCrops=crops(c.quote)
   const history=(report.challenges||[]).filter(h=>h.quote===c.quote).flatMap(h=>h.evidence||[])
   for(const s of [{...report.sources[c.index],quote:c.quote},...history,
     ...c.related.map(p=>({...report.sources[p.index],quote:p.quote})),...radar.evidence]){
     if(!s.quote||!/^https?:\/\//i.test(s.url)||!URL.canParse(s.url)||seen.has(linkKey(s.url)))continue
+    if(results.length){
+      const otherCrops=crops(s.quote)
+      if(referenceCrops.size&&otherCrops.size&&![...otherCrops].some(crop=>referenceCrops.has(crop)))continue
+      const words=meaningful(s.quote)
+      const shared=words.filter(w=>keywords.has(w)).length
+      if(shared<2||shared<Math.min(words.length,keywords.size)*.28||
+        (shared===2&&shared<Math.max(words.length,keywords.size)*.6))continue
+    }
     seen.add(linkKey(s.url))
     results.push({...s,date:String(s.published||s.year||''),flags:results.length?compareExcerpts(c.quote,s.quote):['Reference claim']})
   }
   return results.slice(0,1).concat(results.slice(1).sort((a,b)=>Number(!a.date)-Number(!b.date)||a.date.localeCompare(b.date)))
 }
 
+function initialScenario(question){
+  const q=question.toLowerCase()
+  const change=/\b(decreas\w*|drop\w*|fell|fall(?:s|ing)?|lower|less|reduc\w*|declin\w*|cut|shrink\w*)\b/.test(q)?-20:20
+  const model=(a,b,c,first=60,second=80)=>({labels:[a,b,c],change,links:[first,second]})
+  if(/\b(rainfall|rain|precipitation)\b/.test(q)&&/\b(crops?|yields?|agriculture|harvests?)\b/.test(q))
+    return model('Rainfall','Soil moisture','Crop yield')
+  if(/\b(remote work|work(?:ing)? from home|telework|hybrid work|wfh)\b/.test(q))
+    return model('Remote work days','Uninterrupted work time','Employee productivity')
+  if(/\b(fuel|gasoline|petrol|diesel|gas|oil) prices?\b/.test(q))
+    return model('Fuel price','Distance driven','Fuel consumption',-30)
+  if(/\b(electric (?:cars?|vehicles?)|evs?)\b/.test(q))
+    return model('Electric vehicle use','Petrol vehicle kilometres','Tailpipe emissions',-60)
+  if(/\b(solar|wind energy|wind power|renewable energy)\b/.test(q))
+    return model('Renewable generation','Fossil generation','Power sector emissions',-60)
+  if(/\b(public transport|public transit|bus ridership)\b/.test(q))
+    return model('Public transit trips','Car journeys','Tailpipe emissions',-60)
+  const pair=q.match(/^(?:how (?:does|do|will|can|would)|does|do|will|can) (.+?) (?:affect|impact|influence|change) (.+?)[?.!]*$/)
+  if(pair)return model(pair[1].slice(0,60),'Intermediate effect',pair[2].slice(0,60))
+  return model('Starting variable','Intermediate effect','Final outcome')
+}
+
+function preferredClaim(report,checks,scans){
+  const selected=checks.findIndex(c=>c.quote===report.trackedQuote)
+  if(selected>=0)return selected
+  let best=0,count=0
+  checks.forEach((c,i)=>{
+    const n=mutationRows(report,c,scans[i]).length-1
+    if(n>count){best=i;count=n}
+  })
+  return best
+}
+
 function explorationTools(report,checks,area,saveButton){
+  delete report.exportEffects
+  delete report.exportMutations
   if(!checks.length)return
   function section(title,hint){
     const box=node('details','')
@@ -1551,15 +1602,11 @@ function explorationTools(report,checks,area,saveButton){
   const select=node('select','')
   select.setAttribute('aria-label','Reference claim for both tools')
   checks.forEach((c,i)=>select.append(node('option','Claim '+(i+1)+' · '+c.quote.slice(0,72))))
-  select.selectedIndex=Math.max(0,checks.findIndex(c=>c.quote===report.trackedQuote))
+  let scans
   const context=node('blockquote','')
   const shared=node('div','')
   shared.append(node('small','Reference for both tools'),select,context)
-  const topic=report.intent?.subject||report.question
-  const labels=/\b(solar|wind|electricity)\b/i.test(topic)?['Renewable generation','Fossil generation','Power sector emissions']:
-    /\b(cars?|buses|fuel|traffic)\b/i.test(topic)?['Car journeys','Fuel demand','Tailpipe emissions']:
-    ['Demand','Workload','Operating costs']
-  const state=report.scenario??={labels,change:20,links:[labels[0]==='Renewable generation'?-60:60,80]}
+  const state=report.scenario??=initialScenario(report.question)
   const flow=node('div','')
   const cards=state.labels.map((name,i)=>{
     const card=node('div','')
@@ -1608,7 +1655,7 @@ function explorationTools(report,checks,area,saveButton){
   trace.onclick=()=>{tracker.open=true;tracker.scrollIntoView({block:'nearest'})}
   engine.append(node('p',note),flow,trace)
   const list=node('div','')
-  const caveat='Excerpts are compared with the reference, then listed oldest first where dates are known. Differences can reflect scope or timing. They do not prove copying or contradiction.'
+  const caveat='Related excerpts are listed oldest first when dated. Each comparison uses the reference above. Differences may reflect scope or timing and do not prove copying or contradiction.'
   tracker.append(node('p',caveat),list)
   const more=node('button','Review in Challenge Mode')
   more.onclick=()=>{
@@ -1619,11 +1666,22 @@ function explorationTools(report,checks,area,saveButton){
   }
   tracker.append(more)
   function refresh(){
+    if(!scans){
+      scans=evidenceRadar(report,checks)
+      select.selectedIndex=preferredClaim(report,checks,scans)
+      checks.forEach((claim,i)=>{
+        const n=mutationRows(report,claim,scans[i]).length-1
+        select.options[i].textContent=(claim.extra?'Source excerpt ':'Claim ')+(i+1)+' · '+n+(n===1?' match':' matches')+' · '+claim.quote.slice(0,72)
+      })
+    }
     const c=checks[select.selectedIndex]
+    report.trackedQuote=c.quote
     context.replaceChildren(document.createTextNode(c.quote+' '),citation(report.sources[c.index],'View source'))
-    if(engine.open||report.exportEffects)update()
-    if(!tracker.open&&!report.exportMutations)return
-    const rows=mutationRows(report,c,evidenceRadar(report,[c])[0])
+    if(engine.open)report.usedEngine=true
+    if(tracker.open)report.usedTracker=true
+    if(report.usedEngine)update()
+    if(!report.usedTracker)return
+    const rows=mutationRows(report,c,scans[select.selectedIndex])
     list.replaceChildren()
     const lines=['','## Claim Mutation Tracker',caveat]
     for(const row of rows){
@@ -1645,11 +1703,16 @@ function explorationTools(report,checks,area,saveButton){
   select.onchange=()=>{report.trackedQuote=checks[select.selectedIndex].quote;dirty();refresh()}
   for(const box of [engine,tracker]){
     box.ontoggle=()=>{
+      if(!box.isConnected)return
       const visible=engine.open?engine:tracker.open?tracker:null
+      report.openTool=visible===engine?'engine':visible===tracker?'tracker':''
       if(visible&&shared.parentNode!==visible)visible.insertBefore(shared,visible.children[1])
       if(box.open)refresh()
     }
   }
+  if(report.openTool==='engine')engine.open=true
+  if(report.openTool==='tracker')tracker.open=true
+  if(report.usedEngine||report.usedTracker)refresh()
 }
 
 function reportTools(report,panel,lines){
@@ -1672,8 +1735,13 @@ function reportTools(report,panel,lines){
   print.onclick=()=>window.print()
   top.append(node('b','Evidence confidence · '+strength),saveButton,print)
   area.append(top)
-  explorationTools(report,checks,area,saveButton)
-  challengePanel(report,checks,area,lines,ref)
+  // Keep passages displaced by final ranking available without changing the answer's confidence score.
+  const candidates=[...checks]
+  for(const line of report.turns.flatMap(turn=>turn.extraExcerpts||[])){
+    if(!candidates.some(c=>c.quote===line.quote))candidates.push({...line,extra:true,related:[]})
+  }
+  explorationTools(report,candidates,area,saveButton)
+  challengePanel(report,candidates,area,lines,ref)
   const note='Based on overlapping wording across source sites. Similar text can be copied. Differences may reflect dates or scope. This is not a truth score.'
   const details=node('details','')
   details.open=report.checksOpen??false
