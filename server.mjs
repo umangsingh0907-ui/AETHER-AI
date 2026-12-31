@@ -6,8 +6,9 @@ import {resolve} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 
 const port=Number(process.env.PORT||process.env.AETHER_PORT||4328)
-const host=process.env.AETHER_ORIGIN?'0.0.0.0':'127.0.0.1'
-const origin=process.env.AETHER_ORIGIN||'http://127.0.0.1:'+port
+const deployment=process.env.AETHER_ORIGIN||process.env.RENDER_EXTERNAL_URL
+const host=deployment?'0.0.0.0':'127.0.0.1'
+const origin=deployment||'http://127.0.0.1:'+port
 const files={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css']}
 const dayAt=now=>new Date(now+330*60000).toISOString().slice(0,10)
 const digest=value=>createHash('sha256').update(value).digest('hex')
@@ -67,6 +68,7 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
       res.end(JSON.stringify(data))
     }
     try{
+      if(req.method==='GET'&&req.url==='/healthz')return send({ok:true})
       const expected=publicSite.port==='0'?'http://127.0.0.1:'+server.address().port:publicSite.origin
       if(req.headers.host!==new URL(expected).host)return send({},403)
       const file=Object.hasOwn(files,req.url)&&files[req.url]

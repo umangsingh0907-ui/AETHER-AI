@@ -42,6 +42,8 @@ Use Node.js 24 with built-in SQLite. Run `node server.mjs` in the project folder
 
 ## Free searches and personal keys
 
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/umangsingh0907-ui/AETHER-AI) uses the free Docker web service in `render.yaml`. Enter the sponsor key only in Render's secret field. Render supplies the public origin. The free instance can sleep and uses ephemeral storage, so restarts can reset daily counters and personal sessions. Keep an eye on the shared Produck balance.
+
 For Docker, use a Git LFS checkout with the full model. Build with `docker build -t aether .` and pass the public HTTPS origin and secrets at runtime. The container listens on port 7860 and uses /state for quota data. Mount persistent storage there to retain counts across rebuilds. Hugging Face Docker Spaces automatically supply the host. Use the direct HTTPS app URL for cookies and the standalone UI. A free Space can sleep and its local storage can reset.
 
 Set `PRODUCK_API_KEY` as a server secret to sponsor five successful new searches or deadline checks per browser each day. Without that secret, users connect their own keys. Never put a key in frontend code or Git. For public hosting, set `AETHER_ORIGIN` to the public HTTPS origin and forward the original Host header. The app listens on `PORT` or `AETHER_PORT`. Use one Node process and a persistent writable file for `AETHER_USAGE_DB` (default `aether-usage.sqlite`).
