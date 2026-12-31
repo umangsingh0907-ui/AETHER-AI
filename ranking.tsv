@@ -1,0 +1,37 @@
+split	question	good	poor
+train	What is a solar panel and how does it work?	A solar panel converts light into electricity using interconnected photovoltaic cells.	The problem with a solar panel is that its efficiency varies.
+train	How does a petrol engine work?	A spark ignites fuel and air, and expanding gas pushes a piston in the engine.	Petrol engine sales rose in a recent market survey.
+train	What is gravity?	Gravity is the attraction between objects with mass.	Gravity is a popular topic in classrooms.
+train	How do wind turbines work?	Wind turns the blades, driving a generator to produce electricity.	The cost of installing wind turbines varies.
+train	What is a computer network?	A computer network links devices so they can exchange data.	Network outages are a problem for computer users.
+train	Explain a bicycle brake.	Brake pads press against a moving surface to slow the bicycle by friction.	A bicycle brake can require maintenance.
+train	How does rain form?	Water droplets combine in clouds and fall as rain when heavy enough.	Rain has caused delays in several cities.
+train	What is a glacier?	A glacier is a slowly moving mass of ice formed from compacted snow.	A glacier is difficult to study during winter.
+train	Explain the water cycle.	Water circulates through evaporation, condensation and precipitation.	The water cycle appears in many science books.
+train	What is an ecosystem?	An ecosystem includes living organisms interacting with their physical environment.	Damage to an ecosystem can be costly.
+train	What is a telescope?	A telescope gathers light to reveal distant objects.	A telescope needs a clear view of the sky.
+train	How do computers store data?	Computers encode data as binary digits saved in physical memory or storage devices.	Computers store more data now than in the past.
+train	Why does ice float?	Ice floats because it is less dense than liquid water.	Ice can float for hours in cold water.
+train	What is a database?	A database is an organized collection of information that can be queried and updated.	A database can be expensive to maintain.
+train	How does a loudspeaker work?	An electrical signal moves a diaphragm that creates sound waves.	Loudspeaker prices range widely by brand.
+train	What is a satellite?	A satellite is an object in orbit around another body.	This satellite was difficult to build.
+train	What is machine learning?	Machine learning uses examples to learn patterns and make predictions.	Machine learning can be challenging to study.
+train	What is photosynthesis?	Photosynthesis uses light energy to make sugars from carbon dioxide and water.	A study of photosynthesis appeared in a journal.
+train	How does a camera focus?	Moving a lens brings rays of light together on the image sensor.	The camera focus controls can be hard to find.
+train	How is paper recycled?	Used paper is pulped, cleaned and formed into new sheets.	The price of recycled paper has changed.
+train	How does a refrigerator work?	A refrigerator moves heat out of a compartment using a circulating refrigerant.	The refrigerator market has grown steadily.
+train	What are the disadvantages of plastic?	Plastic waste can persist for a long time in the environment.	Plastic is used in many products.
+train	What causes traffic delays?	Road closures force cars into fewer lanes and cause queues.	Traffic delays are measured in minutes.
+train	What does a compiler do?	A compiler translates code into a target language.	A compiler update is available for download.
+eval	What is a battery and how does it work?	A battery supplies electric current through chemical reactions in its cells.	The problem with a battery is that it can lose capacity.
+eval	What is a volcano?	A volcano is an opening through which molten rock and gases escape.	Volcano tourism draws many visitors.
+eval	How does a microphone work?	A microphone converts vibrations from sound into electrical signals.	Choosing a microphone can be confusing.
+eval	Explain a rainbow.	A rainbow forms when water droplets refract, reflect and disperse sunlight.	A rainbow was photographed by a visitor.
+eval	What is a microscope?	A microscope magnifies objects too small to see clearly with the eye.	A microscope requires careful cleaning.
+eval	How does a parachute slow a fall?	A parachute increases air resistance, reducing downward speed.	A parachute is folded before a jump.
+eval	What is an algorithm?	An algorithm is a sequence of instructions for solving a problem.	The algorithm was tested last week.
+eval	Why is the sky blue?	Air scatters short blue wavelengths more strongly than longer red wavelengths.	The blue sky is visible on a clear day.
+eval	What is an earthquake?	An earthquake is ground shaking caused by a sudden release of energy in the Earth.	The earthquake was mentioned on television.
+eval	How does a clock keep time?	A clock counts regular oscillations to measure elapsed time.	This clock has a wooden case.
+eval	What are the drawbacks of a long commute?	A long commute can reduce time available for rest.	A commute is a trip between home and work.
+eval	What is condensation?	Condensation is the change from vapor to liquid.	Condensation can be seen on windows.

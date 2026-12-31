@@ -1,0 +1,9 @@
+{
+  "base": "Aether FLAN-T5-small (frozen)",
+  "train_pairs": 216,
+  "hard_pairs": 24,
+  "held_out": 12,
+  "cosine_correct": 8,
+  "ranker_correct": 8,
+  "loss": 0.18592
+}

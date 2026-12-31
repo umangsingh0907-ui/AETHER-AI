@@ -10,7 +10,11 @@ The browser uses a query-weighted TextRank algorithm to select relevant passages
 
 Run `git lfs pull` to fetch the model. Create a Python environment with `python -m venv .venv` and install dependencies with `.venv\Scripts\python.exe -m pip install -r requirements.txt` on Windows or `.venv/bin/python -m pip install -r requirements.txt` on macOS and Linux.
 
-The local FLAN-T5-small checkpoint was fine-tuned on 64 English examples. Aether shows linked excerpts first and sends up to two selected passages to a Python process that stays warm for ten idle minutes. Follow-ups reuse the report's sources. Local rewriting uses cached passages for up to 30 minutes. Wording checks compare vocabulary, numbers and negation. They cannot guarantee factual accuracy. Expand a supporting passage or open the original link to verify the context.
+The local FLAN-T5-small checkpoint was previously fine-tuned on 64 English examples. Aether shows linked excerpts first. A learned relevance model then scores up to six candidate passages with the frozen FLAN-T5 encoder. The Python process stays warm for ten idle minutes. Each answer keeps the selected excerpt and its original link together. The source itself may be inaccurate or incomplete.
+
+An explanation request such as “Elaborate solar panel” searches for the underlying topic. If matching passages are available, the report starts with a definition and explains the mechanism before discussing limitations. “Elaborate” or “elborate” alone reuses the previous topic and looks for unused excerpts in this report. Local model scoring uses cached evidence for up to 30 minutes. If no new evidence is available, try a more specific search.
+
+Run `python ranker.py` in the activated environment to train the relevance layer and write `model/ranker.json` and `ranking-report.json`. Its 216 training pairs include 192 mismatched negatives sampled from the existing QA set and 24 manually written contrasts. The learned ranker and a cosine similarity baseline each preferred the intended excerpt in 8 of 12 small English development comparisons. Those examples informed feature design and are not an independent accuracy benchmark.
 
 ## Train the ranking
 

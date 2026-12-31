@@ -64,7 +64,7 @@ function rememberEvidence(hits){
 
 async function answerFromSources(query){
   const {question,ids,ranges}=JSON.parse(query.slice('answer:'.length))
-  if(!Array.isArray(ids)||!ids.length||ids.length>3||typeof question!=='string')throw Error('Invalid answer request')
+  if(!Array.isArray(ids)||!ids.length||ids.length>6||typeof question!=='string')throw Error('Invalid answer request')
   const passages=ids.map(id=>contextCache.get(id))
   if(passages.some(item=>!item||item.until<Date.now()))throw Error('Evidence expired')
   const texts=passages.map((item,index)=>{
@@ -73,7 +73,7 @@ async function answerFromSources(query){
   })
   const task=queue.then(()=>warmModel().ask(question,texts))
   queue=task.catch(()=>{})
-  return [{url:'local-answer',source:'Aether',answers:await task}]
+  return [{url:'local-answer',source:'Aether',scores:await task}]
 }
 
 export class Router {
@@ -176,6 +176,8 @@ async function readPage(router,provider,url){
 }
 
 function topicFrom(question){
+  const overview=question.match(/^What is (.+) and how does it work\?$/i)
+  if(overview)return overview[1]
   const topic=question.replace(/[?!]/g,' ').split(/\s+/).filter(word=>
     !/^(what|is|are|the|new|latest|recent|in|on|about|research|show|me|tell|how|does|do|why|can|a|an|please|explain|advances|developments|what's)$/i.test(word)
   ).join(' ').trim()
