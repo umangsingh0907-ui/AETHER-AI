@@ -1,0 +1,172 @@
+{
+  "parameters": 76961152,
+  "training_rows": 244,
+  "learning_rate": 2e-05,
+  "batch": 8,
+  "epochs": [
+    {
+      "epoch": 1,
+      "loss": 1.3549,
+      "keyword_hits": 9
+    },
+    {
+      "epoch": 2,
+      "loss": 1.1813,
+      "keyword_hits": 9
+    },
+    {
+      "epoch": 3,
+      "loss": 1.0774,
+      "keyword_hits": 9
+    }
+  ],
+  "selected_epoch": 3,
+  "before": [
+    {
+      "question": "How many tickets were sold?",
+      "expected_keyword": "412",
+      "answer": "The theatre sold 412 tickets.",
+      "match": true
+    },
+    {
+      "question": "Where did the workshop take place?",
+      "expected_keyword": "Lisbon",
+      "answer": "The workshop took place in Lisbon.",
+      "match": true
+    },
+    {
+      "question": "What caused the outage?",
+      "expected_keyword": "switch",
+      "answer": "A broken switch caused the outage.",
+      "match": true
+    },
+    {
+      "question": "How much did the fare rise?",
+      "expected_keyword": "7",
+      "answer": "The fare rose by 7 percent. Ridership grew by 2 percent.",
+      "match": true
+    },
+    {
+      "question": "When did the museum reopen?",
+      "expected_keyword": "2018",
+      "answer": "The museum closed in 2014 and reopened in 2018.",
+      "match": true
+    },
+    {
+      "question": "Which material conducts heat better?",
+      "expected_keyword": "copper",
+      "answer": "Copper conducts heat better than wood.",
+      "match": true
+    },
+    {
+      "question": "What powers the beacon?",
+      "expected_keyword": "wind",
+      "answer": "The wind is power.",
+      "match": true
+    },
+    {
+      "question": "What is a turbine?",
+      "expected_keyword": "rotation",
+      "answer": "A machine that turns fluid motion into rotation.",
+      "match": true
+    },
+    {
+      "question": "Why did the seedlings wilt?",
+      "expected_keyword": "soil",
+      "answer": "Because the soil dried out.",
+      "match": true
+    },
+    {
+      "question": "Who designed the exhibition?",
+      "expected_keyword": "unknown",
+      "answer": "The exhibition was designed by the architect.",
+      "match": false
+    },
+    {
+      "question": "How many boats arrived?",
+      "expected_keyword": "unknown",
+      "answer": "Three different ports arrived.",
+      "match": false
+    },
+    {
+      "question": "What was the rental fee?",
+      "expected_keyword": "unknown",
+      "answer": "The bicycle was rented for two days.",
+      "match": false
+    }
+  ],
+  "after": [
+    {
+      "question": "How many tickets were sold?",
+      "expected_keyword": "412",
+      "answer": "The theatre sold 412 tickets.",
+      "match": true
+    },
+    {
+      "question": "Where did the workshop take place?",
+      "expected_keyword": "Lisbon",
+      "answer": "The workshop took place in Lisbon.",
+      "match": true
+    },
+    {
+      "question": "What caused the outage?",
+      "expected_keyword": "switch",
+      "answer": "A broken switch caused the outage.",
+      "match": true
+    },
+    {
+      "question": "How much did the fare rise?",
+      "expected_keyword": "7",
+      "answer": "The fare rose by 7 percent. Ridership grew by 2 percent.",
+      "match": true
+    },
+    {
+      "question": "When did the museum reopen?",
+      "expected_keyword": "2018",
+      "answer": "The museum closed in 2014 and reopened in 2018.",
+      "match": true
+    },
+    {
+      "question": "Which material conducts heat better?",
+      "expected_keyword": "copper",
+      "answer": "Copper conducts heat better than wood.",
+      "match": true
+    },
+    {
+      "question": "What powers the beacon?",
+      "expected_keyword": "wind",
+      "answer": "Wind.",
+      "match": true
+    },
+    {
+      "question": "What is a turbine?",
+      "expected_keyword": "rotation",
+      "answer": "A turbine is a machine that turns fluid motion into rotation.",
+      "match": true
+    },
+    {
+      "question": "Why did the seedlings wilt?",
+      "expected_keyword": "soil",
+      "answer": "Because the soil dried out.",
+      "match": true
+    },
+    {
+      "question": "Who designed the exhibition?",
+      "expected_keyword": "unknown",
+      "answer": "The exhibition was designed by the architect.",
+      "match": false
+    },
+    {
+      "question": "How many boats arrived?",
+      "expected_keyword": "unknown",
+      "answer": "Three different ports.",
+      "match": false
+    },
+    {
+      "question": "What was the rental fee?",
+      "expected_keyword": "unknown",
+      "answer": "The bicycle was rented for two days.",
+      "match": false
+    }
+  ]
+}

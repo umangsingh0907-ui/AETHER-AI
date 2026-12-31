@@ -21,6 +21,29 @@ def prompt(question, evidence):
 
 
 @torch.inference_mode()
+def grounded_scores(model, tokenizer, question, passages):
+    """Score complete source sentences with both encoder and decoder.
+
+    Subtract a context-only copy baseline so fluent sentences do not win
+    just because they are easy to repeat. Never display unconstrained guesses.
+    """
+    from ranker import score
+    prior = torch.tensor(score(model, tokenizer, question, passages))
+    prompts = [prompt(q, p) for q in (question, "") for p in passages]
+    inputs = tokenizer(prompts, padding=True, truncation=True, max_length=384, return_tensors="pt")
+    labels = tokenizer(text_target=passages * 2, padding=True, truncation=True,
+                       max_length=160, return_tensors="pt").input_ids
+    mask = labels.ne(tokenizer.pad_token_id)
+    labels[~mask] = -100
+    decoded = model.prepare_decoder_input_ids_from_labels(labels=labels)
+    logits = model(**inputs, decoder_input_ids=decoded, use_cache=False).logits
+    nll = torch.nn.functional.cross_entropy(logits.transpose(1, 2), labels, reduction="none")
+    asked, neutral = (nll.sum(1) / mask.sum(1).clamp_min(1)).chunk(2)
+    evidence = ((neutral - asked) * 3).softmax(0)
+    return (0.6 * prior + 0.4 * evidence).tolist()
+
+
+@torch.inference_mode()
 def answer(model, tokenizer, question, evidence):
     model.eval()
     inputs = tokenizer(prompt(question, evidence), return_tensors="pt", max_length=480, truncation=True)
@@ -98,8 +121,7 @@ if __name__ == "__main__":
         tokenizer = AutoTokenizer.from_pretrained(OUTPUT, local_files_only=True)
         model = AutoModelForSeq2SeqLM.from_pretrained(OUTPUT, local_files_only=True, use_safetensors=True)
         model.eval()
-        from ranker import score
         for line in sys.stdin.buffer:
             data = json.loads(line.decode("utf-8"))
-            values = score(model, tokenizer, data["question"], data["passages"])
+            values = grounded_scores(model, tokenizer, data["question"], data["passages"])
             print(json.dumps(values, allow_nan=False), flush=True)
