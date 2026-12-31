@@ -189,3 +189,32 @@ assert.ok(copied.includes(src.url)&&copied.includes(other.url)&&copied.includes(
 lab.rememberReport(reviewCase)
 assert.equal(lab.savedReports()[0].challenges[0].review,true)
 console.log('Challenge filters, decision sensitivity, snapshots, timeline, citations and saved reviews passed.')
+
+const mixedClaim={index:0,quote:'Solar power is more practical for residential use than utility-scale wind power.'}
+const dirty=[
+  'Why wind power is less practical than solar power for residential use © 2026 Static Media.',
+  'The cost of utility scale solar power declined by 88 percent worldwide.'
+].map((description,i)=>({url:'https://excluded'+i+'.example/',description}))
+assert.equal(lab.assessChallenge(mixedClaim,[src],dirty).evidence.length,0)
+const related={description:'Small wind turbines can work at home, but residential wind power presents more challenges than solar power.',url:'https://wind.example/data'}
+const clean=lab.assessChallenge(mixedClaim,[src],[related])
+assert.equal(clean.evidence[0].label,'Related evidence')
+assert.ok(clean.evidence[0].matched.includes('solar'))
+const radar=runInNewContext(code+'\n;evidenceRadar',{URL,localStorage:{getItem(){return JSON.stringify([{sources:[other,{...other,url:other.url+'?utm_source=dup'}]}])}}})
+const local=radar(reviewCase,[line])
+assert.equal(local[0].scanned,2)
+assert.equal(local[0].review,true)
+assert.equal(local[0].evidence.length,1)
+assert.equal(lab.assessChallenge(line,[src,other],[other]).evidence.length,0)
+console.log('Local cross-report radar, tracked links, scope and footer filters passed.')
+
+const {evidenceGaps,challengeFailure}=runInNewContext(code+'\n;({evidenceGaps,challengeFailure})',{localStorage:{getItem:()=>null}})
+const gaps=evidenceGaps({quote:'Costs fell by 15% in 2024.'},{evidence:[]},{})
+assert.equal(gaps.length,3)
+assert.match(gaps[2],/15%, 2024/)
+assert.equal(evidenceGaps({quote:'It cost 20 dollars.'},{evidence:[{quote:'It was 20 dollars.'}]},src).length,0)
+assert.match(challengeFailure(Error('Produck returned HTTP 504')),/timed out/)
+assert.match(challengeFailure(Error('Daily free searches used')),/allowance/)
+assert.match(challengeFailure(Error('Check your Produck key.')),/Reconnect/)
+console.log('Evidence gaps and timeouts, quota and reconnection guidance passed.')
+assert.equal(evidenceGaps({quote:'On 28 December the change was 19.9%.'},{evidence:[{quote:'It was 19.9 percent.'}]},src).length,0)

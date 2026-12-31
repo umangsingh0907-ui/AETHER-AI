@@ -91,3 +91,9 @@ Choose a cited passage in Challenge Mode and confirm **Find counterevidence**. A
 The **Decision stress test** recalculates your score after excluding each contributing site. A flagged passage is excluded from the score. **What changed?** compares links and selected passages with a saved report or the previous version after a refresh. **Source timeline** sorts publication dates with undated items last. **Copy with citations** includes the cited links. Use **Preview or copy manually** when clipboard access is restricted. These four tools run on existing evidence.
 
 Run `node research-checks.mjs` for offline tests including conflicting claims, excluded sites, comparison links and saved challenge results.
+
+### Evidence Radar
+
+Choose **Scan saved sources** in Challenge Mode to compare all cited claims with snippets from this report and other reports saved in this browser. The scan deduplicates links, shows shared terms, and suggests what to verify next, including figures missing from the matched passages. It makes no network requests. Local matches stay separate from the live results. These are textual clues, not independent fact verification.
+
+If a live search times out, the last successful result remains visible with its original timestamp and a local scan opens automatically. A refresh can use Produck credits or return a cached result. Select **Save research** to keep updated evidence.

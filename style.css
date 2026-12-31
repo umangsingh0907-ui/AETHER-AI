@@ -201,3 +201,13 @@ article a{margin-top:auto}
 .analysis .publication{display:grid;grid-template-columns:94px minmax(0,1fr);gap:8px;border-left:2px solid #cd987e;padding:5px 0 5px 12px;overflow-wrap:anywhere}
 .publication strong{font-variant-numeric:tabular-nums;color:#874023}
 .brief>button+button{margin:8px}
+
+.challenge>button+button{margin-left:8px}
+.radar{margin:14px 0;padding:15px;background:#f5f3fd;border-radius:14px;border:1px solid #dcdaf1;overflow-wrap:anywhere}
+.radar h4{font:500 18px Georgia,serif;color:#454878;margin:0}
+.radar>div{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.radar button{margin:0;padding:7px 10px;border:1px solid #c9c8de;color:#414371;background:#fff}
+.radar button[aria-pressed=true]{background:#515592;color:white}
+.radar b{display:block;font-size:13px;color:#414371;margin-top:16px}
+.radar blockquote{margin-bottom:5px}
+@media(max-width:570px){.challenge>button+button{margin-left:0}.challenge>button{width:100%}}

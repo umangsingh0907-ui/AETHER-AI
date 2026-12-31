@@ -951,6 +951,13 @@ function renderMemory(){
       loading=false
       el('go').disabled=false
       brief={...structuredClone(entry),archived:true}
+      // Re-check legacy snippets locally when the relevance rules change.
+      for(const item of brief.challenges||[]){
+        const claim=brief.turns.flatMap(t=>t.lines).find(l=>l.quote===item.quote)
+        if(!claim||item.filterVersion===3)continue
+        const checked=assessChallenge(claim,brief.sources,item.evidence.map(e=>({...e,description:e.quote})))
+        Object.assign(item,{evidence:checked.evidence,review:checked.review,filterVersion:checked.filterVersion})
+      }
       el('reasoning').hidden=true
       reportStatus='Saved locally on '+entry.time+'. Open a new search to refresh the data. '+(entry.warnings||'')
       el('query').value=entry.question
@@ -973,19 +980,24 @@ function challengeQuery(quote){
   return 'Counterevidence, exceptions and limitations: '+focus.slice(0,320)
 }
 
-function assessChallenge(claim,sources,items){
+function assessChallenge(claim,sources,items,local=false){
   const original=publisher(sources[claim.index])
-  const known=new Set(sources.map(s=>s.url.split(/[?#]/)[0]))
+  const known=new Set((local?[sources[claim.index]]:sources).map(s=>linkKey(s.url)))
   const topic=claimWords(claim.quote)
+  const home=/\b(home[s]?|residential|households?|rooftop|domestic)\b/i
+  const industrial=/\b(utility[- ]scale|industrial|wholesale|commercial)\b/i
+  const compareHome=home.test(claim.quote)
   const unique=new Map()
   const seen=new Set([claim.quote.toLowerCase()])
   for(const hit of items){
-    if(!/^https?:\/\//i.test(hit.url)||!URL.canParse(hit.url)||known.has(hit.url.split(/[?#]/)[0]))continue
+    if(!/^https?:\/\//i.test(hit.url)||!URL.canParse(hit.url)||known.has(linkKey(hit.url)))continue
     const site=publisher(hit)
     if(site===original||site.endsWith('.'+original)||original.endsWith('.'+site))continue
     const text=String(hit.description||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
     for(const raw of text.split(/(?<=[.!?])\s+/)){
       const quote=raw.trim()
+      if(/©|all rights reserved|skip to content|advertisement|terms of use|privacy policy|^\s*#{1,6}\s/i.test(quote))continue
+      if(compareHome&&industrial.test(quote)&&!home.test(quote))continue
       if(quote.length<32||quote.length>380||!/[.!]$/.test(quote)||/subscribe|cookie|click here|search the site|https?:|copyright|sign in|\.\.\.|…|@/i.test(quote))continue
       if(seen.has(quote.toLowerCase()))continue
       const tokens=claimWords(quote)
@@ -995,19 +1007,48 @@ function assessChallenge(claim,sources,items){
       seen.add(quote.toLowerCase())
       const signal=conflictSignals(claim.quote,quote)
       if(score>.96&&!signal)continue
-      const caveat=/\b(however|except|unless|limitation\w*|varies|depends|in contrast|mixed|uncertain|challeng\w*|not always|only when|lack of|disadvantage\w*)\b/i.test(quote)
+      const caveat=/\b(except|unless|varies (?:by|with)|depends on|uncertain|not always|only (?:when|if)|lack of)\b/i.test(quote)
       const review=!!signal&&signal!=='Figure not repeated'&&score>=.48&&shared>=3
-      const label=review?signal:caveat?'Possible limitation':signal?'Check context':'Related evidence'
+      const label=review?signal:caveat?'Possible limitation':'Related evidence'
       const priority=score+Number(review)*2+Number(caveat)
       const previous=unique.get(site)
       if(!previous||priority>previous.priority){
         const {url,source,published,year}=hit
-        unique.set(site,{site,url,source,published,year,quote,review,label,priority})
+        const matched=[...topic].filter(w=>tokens.has(w)&&!/^(?:\d+|but|and|for|all|the|its|with|was|are|has|have|had|can|been|will|would)$/.test(w)).slice(0,6)
+        unique.set(site,{site,url,source,published,year,quote,review,label,priority,matched})
       }
     }
   }
   const evidence=[...unique.values()].sort((a,b)=>b.priority-a.priority).slice(0,3)
-  return {evidence,review:evidence.some(e=>e.review),scanned:items.length}
+  return {evidence,review:evidence.some(e=>e.review),scanned:items.length,filterVersion:3}
+}
+
+function evidenceRadar(report,checks){
+  const byURL=new Map()
+  for(const r of [report,...savedReports()]){
+    for(const source of r.sources){
+      if(!/^https?:\/\//i.test(source.url)||!URL.canParse(source.url))continue
+      const id=linkKey(source.url)
+      if(!byURL.has(id))byURL.set(id,source)
+    }
+  }
+  const all=[...byURL.values()]
+  return checks.map(c=>assessChallenge(c,report.sources,all,true))
+}
+
+function evidenceGaps(claim,scan,source){
+  const gaps=[]
+  const sample=[source,...scan.evidence]
+  if(scan.review)gaps.push('Compare the dates, definitions and populations before using this claim.')
+  if(!scan.evidence.length)gaps.push('Find a second publisher discussing this exact claim.')
+  if(!sample.some(s=>s.published))gaps.push('Look for a dated publication to check freshness.')
+  const figures=text=>text.replace(/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi,'')
+    .replace(/(\d)\s*percent\b/gi,'$1%').match(/\b\d+(?:[.,]\d+)?(?:%|\b)/g)||[]
+  const echoed=new Set(scan.evidence.flatMap(e=>figures(e.quote)))
+  const missing=[...new Set(figures(claim.quote).filter(n=>!echoed.has(n)))]
+  if(missing.length)gaps.push('Check the original data for '+missing.join(', ')+'. These figures do not appear in the matched excerpts.')
+  if(scan.evidence.some(e=>e.label==='Possible limitation'))gaps.push('Check which conditions must hold for the claim to apply.')
+  return gaps
 }
 
 function challengeConclusion(result){
@@ -1015,6 +1056,14 @@ function challengeConclusion(result){
   if(!result.evidence.length)return 'Inconclusive. No sufficiently similar passage from another site was found.'
   if(result.evidence.some(e=>e.label==='Possible limitation'))return 'A possible exception surfaced. Check whether it applies to your situation.'
   return 'Related evidence found. No clear conflict detected in these excerpts.'
+}
+
+function challengeFailure(error){
+  const reason=error.name==='TimeoutError'||/50[234]|timeout|timed out|temporarily unavailable/i.test(error.message)?'Provider timed out.':
+    /usage limit|daily free|credits|429/i.test(error.message)?'Search allowance reached.':
+    /provider authorization/i.test(error.message)?'The provider needs authorization.':
+    /connect|access|key|authorization/i.test(error.message)?'Reconnect Produck for live results.':'No usable search results.'
+  return reason+' Showing a local scan below.'
 }
 
 function stressDecision(rows,checks,sources,sides){
@@ -1032,6 +1081,7 @@ function stressDecision(rows,checks,sources,sides){
 
 function challengePanel(report,checks,area,lines,ref){
   if(!checks.length)return
+  if(report.radar)report.radar=evidenceRadar(report,checks)
   const history=report.challenges??=[]
   const box=node('section','')
   box.className='challenge'
@@ -1051,6 +1101,49 @@ function challengePanel(report,checks,area,lines,ref){
   status.setAttribute('role','status')
   const go=node('button','Find counterevidence ↗')
   go.className='primary'
+  const scan=node('button','Scan saved sources · Free')
+  const radar=node('section','')
+  radar.className='radar'
+  radar.hidden=true
+  const renderPassages=(container,result)=>{
+    container.append(node('strong',challengeConclusion(result)))
+    for(const e of result.evidence){
+      const block=node('blockquote',e.quote+' ')
+      block.append(citation(e,e.site+' · '+sourceDate(e)+' ↗'))
+      container.append(node('b',e.label),block)
+      if(e.matched?.length)container.append(node('small','Shared terms · '+e.matched.join(', ')))
+    }
+  }
+  const drawRadar=()=>{
+    if(!report.radar)return
+    const results=report.radar
+    const current=results[pick.selectedIndex]
+    if(!current)return
+    radar.hidden=false
+    radar.replaceChildren(node('h4','Evidence Radar · Local scan'),node('p',current.scanned+' unique pages in this report and saved research. No web requests.'))
+    const tabs=node('div','')
+    results.forEach((r,i)=>{
+      const state=r.review?'Review':r.evidence.length?'Related':'No match'
+      const tab=node('button','Claim '+(i+1)+' · '+state)
+      tab.disabled=!!report.challengeBusy
+      tab.setAttribute('aria-pressed',String(i===pick.selectedIndex))
+      tab.onclick=()=>{pick.selectedIndex=i;pick.onchange()}
+      tabs.append(tab)
+    })
+    radar.append(tabs)
+    const claim=checks[pick.selectedIndex]
+    const gaps=evidenceGaps(claim,current,report.sources[claim.index])
+    if(gaps.length){
+      const list=node('ul','')
+      for(const gap of gaps)list.append(node('li',gap))
+      radar.append(node('h4','What to verify next'),list)
+    }
+    renderPassages(radar,current)
+  }
+  scan.onclick=()=>{
+    report.radar=evidenceRadar(report,checks)
+    drawRadar()
+  }
   const caveat='These checks compare wording. Differences can reflect scope or date. No conflict does not prove a claim.'
   const paint=()=>{
     const c=checks[pick.selectedIndex]
@@ -1060,42 +1153,43 @@ function challengePanel(report,checks,area,lines,ref){
     base.append(node('strong','Original claim'),node('blockquote',c.quote),ref(c.index))
     display.replaceChildren(base)
     status.textContent=report.challengeError||''
-    go.hidden=!!saved
+    go.textContent=saved?'Refresh counterevidence ↗':'Find counterevidence ↗'
     go.disabled=!!report.composing||!!report.challengeBusy||!live
+    scan.disabled=!!report.composing||!!report.challengeBusy
     pick.disabled=!!report.challengeBusy
+    drawRadar()
+    if(!live&&!status.textContent)status.textContent='Connect Produck for live results or scan saved sources for free.'
     if(report.challengeBusy)status.textContent='Looking for exceptions and conflicting evidence…'
     if(!saved)return
     const side=node('div','')
     side.className='claim-response'
-    side.append(node('strong',challengeConclusion(saved)))
-    for(const e of saved.evidence){
-      const block=node('blockquote',e.quote+' ')
-      block.append(citation(e,e.site+' · '+sourceDate(e)+' ↗'))
-      side.append(node('b',e.label),block)
-    }
+    renderPassages(side,saved)
     display.append(side)
-    status.textContent=saved.scanned+' search results · '+saved.evidence.length+' other sites shown · '+saved.time+(saved.cached?' · Cached':'')+
+    const preserved=report.challengeBusy||report.challengeError
+    status.textContent=(preserved?status.textContent+' Previous result · ':'')+
+      saved.scanned+' search results · '+saved.evidence.length+' other '+(saved.evidence.length===1?'site':'sites')+' shown · '+saved.time+(saved.cached?' · Cached':'')+
       (saved.providers?' · '+saved.providers:'')+(saved.warning?' · '+saved.warning:'')
   }
   pick.onchange=()=>{report.selectedClaim=checks[pick.selectedIndex].quote;report.challengeError='';paint()}
   go.onclick=async()=>{
     if(report.challengeBusy||report.composing)return
     const c=checks[pick.selectedIndex]
-    if(history.some(h=>h.quote===c.quote))return
     if(!confirm('Search for counterevidence to this passage? This sends the passage to Produck and may use credits.'))return
     report.selectedClaim=c.quote
     report.challengeBusy=true
     report.challengeError=''
     paint()
     try{
-      const result=await post('/search',{query:challengeQuery(c.quote)})
-      if(!result.items?.length)throw Error('No results')
+      const result=await post('/search',{query:challengeQuery(c.quote)},AbortSignal.timeout(45000))
+      if(!result.items?.length)throw Error((result.warnings||[]).join(' ')||'No results')
       const assessment=assessChallenge(c,report.sources,result.items)
+      const old=history.findIndex(h=>h.quote===c.quote)
+      if(old>=0)history.splice(old,1)
       history.push({...assessment,quote:c.quote,time:new Date().toLocaleString(),cached:!!result.cached,
         providers:[...new Set(result.items.map(s=>s.source))].join(', '),warning:(result.warnings||[]).join(' · ')})
     }catch(error){
-      const reason=/504|timeout|timed out|temporarily unavailable/i.test(error.message)?'Provider timed out.':/connect|access|key|authorization/i.test(error.message)?'Reconnect Produck to run a new search.':'No usable search results.'
-      report.challengeError=reason+' Your report is unchanged. You can retry.'
+      report.challengeError=challengeFailure(error)
+      report.radar=true
     }finally{
       report.challengeBusy=false
       if(brief===report&&researchMode){
@@ -1104,7 +1198,7 @@ function challengePanel(report,checks,area,lines,ref){
       }
     }
   }
-  box.append(heading,node('p','Look for exceptions to a claim without losing this report. A new search may use credits.'),pick,display,go,status,node('small',caveat))
+  box.append(heading,node('p','Look for exceptions to a claim without losing this report. A new search may use credits.'),pick,display,go,scan,status,radar,node('small',caveat))
   area.append(box)
   paint()
   for(const item of history){
@@ -1800,9 +1894,9 @@ function showAccess(state){
   el('auth').hidden=personalMode
   el('disconnect').hidden=!personalMode
 }
-async function post(path,data){
+async function post(path,data,signal){
   if(path==='/search')data.personal=personalMode
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal})
   const result=await response.json()
   if(path==='/search'&&!data.query.startsWith('answer:'))showAccess(result)
   if(result.limit||response.status===409){
