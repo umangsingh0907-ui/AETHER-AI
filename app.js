@@ -194,8 +194,8 @@ function switchView(view){
   researchMode=view==='research'
   planning=view==='planner'
   el('preferences').hidden=researchMode
-  el('headline').replaceChildren(researchMode?'Ask a ':'Find your ',node('em',researchMode?'deeper question.':'next move.'))
-  el('intro').textContent=researchMode?'Deep Research Analyst · Explore papers and web sources in one cited brief.':'Explore hackathons, internships and scholarships that fit your skills.'
+  el('headline').replaceChildren(researchMode?'What are you ':'Find your ',node('em',researchMode?'curious about?':'next move.'))
+  el('intro').textContent=researchMode?'Explore papers and web articles with a source for each answer.':'Explore hackathons, internships and scholarships that fit your skills.'
   el('query').placeholder=researchMode?'Ask a question or enter a topic':'Search opportunities'
   el('query').setAttribute('aria-label',researchMode?'Research question':'Search opportunities')
   el('query').value=researchMode?brief?.question||'':''
@@ -410,7 +410,7 @@ async function composeAnswer(report,question,isFollowUp=false){
       line.text=reply
     }
   }catch{
-    report.notice='Could not generate an answer. Try a shorter question or refresh the search.'
+    report.notice='Showing direct excerpts because local rewriting is unavailable.'
   }finally{
     report.composing=false
     if(brief===report&&researchMode)render()
@@ -424,7 +424,7 @@ function renderReport(){
   if(!brief){
     el('title').textContent=loading?'Researching…':'Research sources'
     el('mode').textContent=live?'Produck connected':'Connect Produck to start'
-    if(!reportStatus)el('status').textContent='Exa and Tavily search the web. OpenAlex finds papers. Wikipedia adds background.'
+    if(!reportStatus)el('status').textContent=live?'Search across Exa, Tavily, OpenAlex and Wikipedia.':'Connect Produck to search the web and research papers.'
     return
   }
   const {question,sources,findings}=brief
@@ -485,12 +485,16 @@ function renderReport(){
   training.className='training'
   training.setAttribute('role','status')
   const rerank=node('button','Re-rank findings')
+  rerank.disabled=Boolean(brief.composing)
   rerank.onclick=()=>{
     brief.findings=analyse(question,sources)
+    brief.turns=brief.turns.filter(turn=>turn.question!==question)
+    if(brief.findings.length)brief.turns.unshift({question,lines:brief.findings.slice(0,2).map(f=>({index:f.index,quote:f.quote,text:f.quote}))})
     render()
     el('report').scrollIntoView({block:'start'})
   }
   const reset=node('button','Clear research ratings')
+  reset.disabled=Boolean(brief.composing)
   reset.onclick=()=>{
     if(!ratings.size||!confirm('Clear all research ratings in this browser?'))return
     ratings.clear()
@@ -501,16 +505,16 @@ function renderReport(){
   tools.className='votes'
   tools.append(rerank,reset)
   const customise=node('details','')
-  customise.append(node('summary','Personalise ranking'),training,tools)
+  customise.append(node('summary','Review evidence & rate findings'),training,tools)
   panel.append(customise)
   if(!findings.length) panel.append(node('p','No matching passages remain. Review the sources below or refine your question.'))
-  else panel.append(node('h3','Key evidence'))
+
   for(const finding of findings){
     const source=sources[finding.index]
     const ref='['+(finding.index+1)+']'
     const block=node('blockquote','“'+finding.quote+'” ')
     block.append(citation(source,ref+' '+new URL(source.url).hostname))
-    panel.append(node('h4',finding.angle),block,ratingControls(finding,panel))
+    customise.append(node('h4',finding.angle),block,ratingControls(finding,panel))
     lines.push(finding.angle,'> '+finding.quote+' '+ref,'')
   }
   const exportButton=node('button','Download brief ↓')
@@ -564,6 +568,7 @@ async function researchQuestion(question){
 }
 
 function render(){
+  document.body.classList.toggle('start',researchMode&&!brief&&!loading)
   const cards=el('cards')
   cards.replaceChildren()
   const list=planning?Object.values(saved):items
@@ -724,10 +729,10 @@ fetch('/status').then(r=>r.json()).then(status=>{
 const canvas=el('orb')
 const context=canvas.getContext('2d')
 const gradient=context.createLinearGradient(-190,-110,190,110)
-gradient.addColorStop(0,'#63c0ff')
-gradient.addColorStop(.44,'#377cff')
-gradient.addColorStop(.76,'#9ebaff')
-gradient.addColorStop(1,'#ff8177')
+gradient.addColorStop(0,'#f6ac57')
+gradient.addColorStop(.44,'#d25730')
+gradient.addColorStop(.76,'#b6464b')
+gradient.addColorStop(1,'#f2a65f')
 let tilt=0
 canvas.onpointermove=event=>{tilt=event.offsetX/canvas.clientWidth-.5}
 canvas.onpointerleave=()=>{tilt=0}
@@ -740,19 +745,19 @@ function animate(time){
   const phase=time*.0006+tilt
   context.setTransform(1,0,0,1,450,220)
   context.clearRect(-450,-220,900,440)
-  context.globalCompositeOperation='lighter'
+  context.globalCompositeOperation='source-over'
   context.strokeStyle=gradient
   context.lineWidth=1.35
   context.globalAlpha=.31
-  for(let i=0;i<108;i++){
-    const angle=i*Math.PI/54
+  for(let i=0;i<56;i++){
+    const angle=i*Math.PI/28
+    const rotation=.72*Math.sin(angle+phase*.4)-.32
     context.beginPath()
-    for(let j=0;j<=180;j++){
-      const a=j*Math.PI/90
+    for(let j=0;j<=90;j++){
+      const a=j*Math.PI/45
       const r=144+28*Math.sin(3*a+phase+angle)+15*Math.cos(2*angle-a)
       const x=r*Math.cos(a)
       const y=r*Math.sin(a)*(.65+.34*Math.cos(angle+phase))
-      const rotation=.72*Math.sin(angle+phase*.4)-.32
       context.lineTo(x*Math.cos(rotation)-y*Math.sin(rotation),x*Math.sin(rotation)+y*Math.cos(rotation))
     }
     context.stroke()

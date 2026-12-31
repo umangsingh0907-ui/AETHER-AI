@@ -6,6 +6,12 @@ The Node server discovers and calls routes through Produck MCP. Exa and Tavily s
 
 The browser uses a query-weighted TextRank algorithm to select relevant passages from returned snippets and abstracts. It groups the excerpts by angle and links each to its original source. The result is extractive and may omit context. Use **Download brief** for a text copy with references.
 
+## Optional local answers
+
+Run `git lfs pull` to fetch the model. Create a Python environment with `python -m venv .venv` and install dependencies with `.venv\Scripts\python.exe -m pip install -r requirements.txt` on Windows or `.venv/bin/python -m pip install -r requirements.txt` on macOS and Linux.
+
+The local FLAN-T5-small checkpoint was fine-tuned on 64 English examples. Aether shows linked excerpts first and sends up to two selected passages to a Python process that stays warm for ten idle minutes. Follow-ups reuse the report's sources. Local rewriting uses cached passages for up to 30 minutes. Wording checks compare vocabulary, numbers and negation. They cannot guarantee factual accuracy. Expand a supporting passage or open the original link to verify the context.
+
 ## Train the ranking
 
 Run `node train.mjs` to fit the default pairwise logistic ranking model and update the weights embedded in app.js. It learns which passages are more informative from 36 synthetic sentence pairs. On ten separate hand-authored test pairs, it preferred the intended sentence eight times, tied once and missed once. This small English test measures writing cues, not source validity or general accuracy.
