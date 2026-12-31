@@ -301,21 +301,26 @@ function passageWeight(text){
 // Query-biased TextRank selects representative excerpts from different sources.
 function analyse(question,sources){
   const topic=terms(question)
+  for(const word of ['do','doe','work','explain','tell','me','please','a','an','it','of','in','about','to','i','there','these','they','we','that','their','be','could','would','should'])topic.delete(word)
   const asksHow=/^\s*(how|why)\b/i.test(question)
   const explains=c=>/\b(because|due to|converts?|turns?|allows?|enables?|causes?|prevents?|results? in|mechanism|reduces?|reducing|produces?|drives?|moves?|pushes?|forces?|by \w+ing)\b/i.test(c.quote)
   const candidates=[]
   sources.forEach((source,index)=>{
-    const text=source.description.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/^#{1,6} .*$/gm,'').replace(/[#*_]+/g,' ').replace(/\s+/g,' ')
+    const text=source.description
+    const titleTerms=terms(source.title)
+    const titleMatch=overlap(titleTerms,topic)
     for(const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)){
       const quote=sentence.trim()
-      if(quote.length<70||quote.length>320||!/[.]$/.test(quote)||/cookie|sign in|subscribe|https?:|copyright|privacy policy|javascript|\.\.\.|[…|]|part \d|abstract:|et al\.|fig\.|references used|download a pdf/i.test(quote))continue
+      if(quote.length<40||quote.length>320||!/[.]$/.test(quote)||/cookie|sign in|subscribe|https?:|copyright|privacy policy|javascript|\.\.\.|[…|]|part \d|abstract:|et al\.|fig\.|references used|download a pdf|^references|^\W*\d+\. |[\[\]{}]/i.test(quote))continue
       if(quote.toLowerCase().startsWith(source.title.toLowerCase()+' ') && quote.length<source.title.length+60)continue
-      if(asksHow && /market|statistics show|sales|study was conducted|case study|in this work/i.test(quote))continue
+      if(asksHow && (/market|statistics show|sales|study was conducted|case study|in this work|this (work|paper|study)|figures? show/i.test(quote)||explanationFit(source)<.2))continue
       if(!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduces?|improves?|increases?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
       const vector=terms(quote)
       const relevance=overlap(vector,topic)
       const matches=[...topic].filter(t=>vector.has(t)).length
-      if(matches>=Math.min(2,topic.size) && relevance>0) candidates.push({index,quote,vector,relevance})
+      if(!matches || (matches<Math.min(2,topic.size) && titleMatch<.2))continue
+      const start=text.indexOf(quote)
+      candidates.push({index,quote,vector,relevance:relevance+.4*titleMatch,start})
     }
   })
   const edges=candidates.map((a,i)=>candidates.map((b,j)=>i===j?0:overlap(a.vector,b.vector)))
@@ -332,15 +337,15 @@ function analyse(question,sources){
     const id=JSON.stringify([question.toLowerCase(),source.url,c.quote])
     const features=evidenceFeatures(c,source)
     const vote=ratings.get(id)?.target
-    const score=scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)
+    const score=scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
     return {...c,id,features,vote,score}
   }).filter(c=>c.vote!==0).sort((a,b)=>(b.vote||0)-(a.vote||0)||b.score-a.score)
   const angles=[
     ['Explanation',c=>asksHow&&explains(c)],
-    ['Background',c=>sources[c.index].source.includes('wikipedia')],
-    ['Research finding',c=>sources[c.index].source.includes('openalex')],
-    ['Limitations',c=>/\b(challenge|limitation|barrier|however|despite|difficult|risk|drawback|obstacle|problem)/i.test(c.quote)],
-    ['Evidence',c=>/\d+(\.\d+)?\s*(%|times|years|fold|cycles|million|billion)/i.test(c.quote)],
+    ['Background',c=>!asksHow&&sources[c.index].source.includes('wikipedia')],
+    ['Research finding',c=>!asksHow&&sources[c.index].source.includes('openalex')],
+    ['Limitations',c=>!asksHow&&/\b(challenge|limitation|barrier|however|despite|difficult|risk|drawback|obstacle|problem)/i.test(c.quote)],
+    ['Evidence',c=>!asksHow&&/\d+(\.\d+)?\s*(%|times|years|fold|cycles|million|billion)/i.test(c.quote)],
     ['Further context',()=>true],
     ['Related finding',()=>true]
   ]
@@ -374,48 +379,36 @@ function supportedAnswer(reply,passage){
   const vocabulary=terms(passage)
   const answerWords=[...terms(reply)].filter(t=>t.length>2)
   const matches=answerWords.filter(word=>vocabulary.has(word)).length
-  return matches>=2 && matches>=answerWords.length*.45
+  const negative=text=>/\b(no|not|never|cannot|without|neither)\b/i.test(text)
+  return matches>=3 && matches>=answerWords.length*.82 && negative(reply)===negative(passage)
 }
 
 async function composeAnswer(report,question,isFollowUp=false){
-  const picks=report.findings.map(f=>f.index)
-  const pool=report.sources.map((source,index)=>({source,index,score:overlap(terms(question),terms(source.description))}))
-    .filter(row=>row.source.contextId && row.score>0)
-    .sort((a,b)=>b.score-a.score)
-  if(!pool.length&&isFollowUp){
-    for(const index of picks){
-      const source=report.sources[index]
-      if(source.contextId)pool.push({source,index})
-    }
-  }
+  const pool=isFollowUp?analyse(question,report.sources):report.findings
   if(!pool.length){
-    report.notice=report.sources.some(source=>source.contextId)?'No close match for this question in the retrieved text.':'Local language model unavailable. Showing ranked passages.'
+    report.notice='I couldn’t find a passage that answers this question. Try a more specific search.'
     return
   }
-  const explain=/^\s*(how|why)\b/i.test(question)
-  const value=row=>(row.score+overlap(terms(question),terms(row.source.title))*.5)*
-    (explain?explanationFit(row.source):1)*(picks.includes(row.index)?1.2:1)
-  pool.sort((a,b)=>value(b)-value(a))
-  const selected=pool.slice(0,3)
+  const selected=pool.slice(0,2)
+  const turn={question,lines:selected.map(f=>({index:f.index,quote:f.quote,text:f.quote}))}
+  report.turns.push(turn)
+  if(!selected.every(f=>report.sources[f.index].contextId))return
   report.composing=true
   try{
     const prompt=isFollowUp?'Topic: '+report.question.slice(0,80)+'\nFollow-up: '+question:question
-    const request={question:prompt,ids:selected.map(row=>row.source.contextId)}
-    while(JSON.stringify(request).length>386 && request.ids.length>1)request.ids.pop()
-    if(JSON.stringify(request).length>386)throw Error('Question too long')
+    const request={question:prompt,ids:selected.map(row=>report.sources[row.index].contextId),
+      ranges:selected.map(f=>[f.start,f.start+f.quote.length])}
+    if(JSON.stringify(request).length>386)return
     const result=await post('/search',{query:'answer:'+JSON.stringify(request)})
     const answers=result.items?.[0]?.answers
     if(!answers)throw Error('Model unavailable')
-    const lines=[]
     for(const [i,reply] of answers.entries()){
-      const {source,index}=selected[i]
-      if(!supportedAnswer(reply,source.description))continue
-      if(lines.some(line=>overlap(terms(line.text),terms(reply))>.65))continue
-      lines.push({text:reply,index})
-      if(lines.length===2)break
+      const line=turn.lines[i]
+      if(!line||!supportedAnswer(reply,line.quote))continue
+      if(!/[.!?]$/.test(reply)||reply.length>line.quote.length+25)continue
+      if(terms(reply).size<terms(line.quote).size*.45)continue
+      line.text=reply
     }
-    report.turns.push({question,lines})
-    if(!lines.length)report.notice='No generated answer passed the source checks. Review the evidence below.'
   }catch{
     report.notice='Could not generate an answer. Try a shorter question or refresh the search.'
   }finally{
@@ -443,24 +436,32 @@ function renderReport(){
   const providers=[...new Set(sources.flatMap(s=>s.source.split(' + ')))]
   panel.append(node('p',providers.join('  ·  ')+'  ·  '+brief.time))
   const lines=['# '+question,'',brief.time,'','## Key excerpts','']
-  if(brief.composing)panel.append(node('p','Writing a short answer locally…'))
   if(brief.notice)panel.append(node('p',brief.notice))
   for(const [turnIndex,turn] of brief.turns.entries()){
     const answer=node('div','')
     answer.className='generated'
     if(turnIndex||turn.question!==question)answer.append(node('h3',turn.question))
-    answer.append(node('b','AETHER ANSWER · LOCAL MODEL'))
+    answer.append(node('b','Aether answer'))
     lines.splice(lines.length-2,0,'## '+turn.question)
     if(!turn.lines.length)answer.append(node('p','No supported answer found in these passages.'))
-    for(const {text,index} of turn.lines){
-      const paragraph=node('p',text+' ')
-      paragraph.append(citation(sources[index],'['+(index+1)+']'))
+    for(const {text,index,quote} of turn.lines){
+      const source=sources[index]
+      const ref='['+(index+1)+']'
+      const display=text===quote?'“'+quote+'”':text
+      const paragraph=node('p',display+' ')
+      paragraph.append(citation(source,ref+' '+new URL(source.url).hostname))
       answer.append(paragraph)
-      lines.splice(lines.length-2,0,text+' ['+(index+1)+']')
+      if(text!==quote){
+        const evidence=node('details','')
+        evidence.append(node('summary','Show supporting passage'),node('blockquote',quote))
+        answer.append(evidence)
+      }
+      lines.splice(lines.length-2,0,display+' '+ref)
     }
     panel.append(answer)
   }
-  if(sources.some(s=>s.contextId)){
+  if(brief.composing) panel.append(node('p','Refining the wording locally…'))
+  if(sources.length){
     const follow=node('form','')
     follow.className='follow'
     const field=node('input','')
@@ -499,7 +500,9 @@ function renderReport(){
   const tools=node('div','')
   tools.className='votes'
   tools.append(rerank,reset)
-  panel.append(training,tools)
+  const customise=node('details','')
+  customise.append(node('summary','Personalise ranking'),training,tools)
+  panel.append(customise)
   if(!findings.length) panel.append(node('p','No matching passages remain. Review the sources below or refine your question.'))
   else panel.append(node('h3','Key evidence'))
   for(const finding of findings){

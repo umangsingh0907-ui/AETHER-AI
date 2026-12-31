@@ -95,9 +95,16 @@ if __name__ == "__main__":
     if args.train:
         train(args.base)
     else:
-        data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         tokenizer = AutoTokenizer.from_pretrained(OUTPUT, local_files_only=True)
         model = AutoModelForSeq2SeqLM.from_pretrained(OUTPUT, local_files_only=True, use_safetensors=True)
-        replies = [answer(model, tokenizer, data["question"], text) for text in data["passages"]]
-        print(json.dumps(replies))
+        model.eval()
+        for line in sys.stdin.buffer:
+            data = json.loads(line.decode("utf-8"))
+            prompts = [prompt(data["question"], text) for text in data["passages"]]
+            inputs = tokenizer(prompts, padding=True, max_length=384, truncation=True, return_tensors="pt")
+            with torch.inference_mode():
+                tokens = model.generate(**inputs, max_new_tokens=64, num_beams=2,
+                                        no_repeat_ngram_size=4)
+            replies = tokenizer.batch_decode(tokens, skip_special_tokens=True)
+            print(json.dumps([text.strip() for text in replies]), flush=True)
 

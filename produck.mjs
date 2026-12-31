@@ -2,35 +2,52 @@ import {spawn} from 'node:child_process'
 import {existsSync,statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {randomUUID} from 'node:crypto'
+import {createInterface} from 'node:readline'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
 const contextCache=new Map()
 const modelReady=()=>statSync(new URL('./model/model.safetensors',import.meta.url),{throwIfNoEntry:false})?.size>1000000
-let generating=false
+let worker
+let idleTimer
+let queue=Promise.resolve()
 
-function generate(question,passages){
+function warmModel(){
+  clearTimeout(idleTimer)
+  if(worker)return worker
   const windows=process.platform==='win32'
   const relative=windows?'Scripts/python.exe':'bin/python'
   const python=process.env.AETHER_PYTHON||['.venv','../../work/ml']
     .map(folder=>fileURLToPath(new URL(folder+'/'+relative,import.meta.url)))
     .find(path=>existsSync(path))||(windows?'python.exe':'python3')
-  return new Promise((resolve,reject)=>{
-    const child=spawn(python,['language.py'],{
-      cwd:root,windowsHide:true,timeout:90000,
-      env:{...process.env,HF_HUB_OFFLINE:'1',TOKENIZERS_PARALLELISM:'false'}
-    })
-    let output=''
-    child.stdout.setEncoding('utf8')
-    child.stdout.on('data',chunk=>{output+=chunk})
-    child.stderr.resume()
-    child.once('error',reject)
-    child.stdin.on('error',reject)
-    child.once('close',code=>{
-      if(code!==0)return reject(Error('Local model unavailable'))
-      try{resolve(JSON.parse(output))}catch{reject(Error('Invalid model output'))}
-    })
-    child.stdin.end(JSON.stringify({question,passages}))
+  const child=spawn(python,['language.py'],{
+    cwd:root,windowsHide:true,
+    env:{...process.env,HF_HUB_OFFLINE:'1',TOKENIZERS_PARALLELISM:'false'}
   })
+  worker=child
+  child.stderr.resume()
+  const lines=createInterface({input:child.stdout})
+  function stop(){
+    if(worker===child)worker=null
+    child.pending?.(Error('Local model unavailable'))
+    if(!child.killed)child.kill()
+  }
+  child.once('error',stop)
+  child.stdin.once('error',stop)
+  child.once('close',stop)
+  lines.on('line',line=>child.pending?.(null,line))
+  child.ask=(question,passages)=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(stop,60000)
+    child.pending=(error,line)=>{
+      child.pending=null
+      clearTimeout(timer)
+      if(error)return reject(error)
+      idleTimer=setTimeout(stop,600000)
+      try{resolve(JSON.parse(line))}catch{reject(Error('Invalid model output'))}
+    }
+    child.stdin.write(JSON.stringify({question,passages})+'\n')
+  })
+  idleTimer=setTimeout(stop,600000)
+  return child
 }
 
 function rememberEvidence(hits){
@@ -46,16 +63,17 @@ function rememberEvidence(hits){
 }
 
 async function answerFromSources(query){
-  const {question,ids}=JSON.parse(query.slice('answer:'.length))
+  const {question,ids,ranges}=JSON.parse(query.slice('answer:'.length))
   if(!Array.isArray(ids)||!ids.length||ids.length>3||typeof question!=='string')throw Error('Invalid answer request')
   const passages=ids.map(id=>contextCache.get(id))
   if(passages.some(item=>!item||item.until<Date.now()))throw Error('Evidence expired')
-  if(generating)throw Error('Model busy')
-  generating=true
-  try{
-    const answers=await generate(question,passages.map(item=>item.text))
-    return [{url:'local-answer',source:'Aether',answers}]
-  }finally{generating=false}
+  const texts=passages.map((item,index)=>{
+    const [start,end]=ranges?.[index]||[0,item.text.length]
+    return item.text.slice(start,end)
+  })
+  const task=queue.then(()=>warmModel().ask(question,texts))
+  queue=task.catch(()=>{})
+  return [{url:'local-answer',source:'Aether',answers:await task}]
 }
 
 export class Router {
@@ -192,6 +210,7 @@ async function references(router,provider,topic){
 }
 
 async function research(router,provider,question){
+  if(modelReady()&&!worker)warmModel()
   const extra=provider==='exa'?'openalex':'wikipedia'
   const topic=topicFrom(question)
   const results=await Promise.allSettled([webSearch(router,provider,question),references(router,extra,topic)])
@@ -207,6 +226,10 @@ async function research(router,provider,question){
   })
   if(!hits.length) throw Error('Produck '+notes.join(' / '))
   for(const item of hits) item.notes=notes
+  for(const hit of hits){
+    hit.description=hit.description.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')
+      .replace(/^#{1,6} .*$/gm,'').replace(/[#*_]+/g,' ').replace(/\s+/g,' ').trim()
+  }
   rememberEvidence(hits)
   return hits
 }
