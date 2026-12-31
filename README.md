@@ -75,3 +75,11 @@ The **Solid-state batteries** query has been tested with live results from all f
 "In short" reuses the current answer. "Latest updates" asks before starting a new Produck search. Exact dates are publication dates, not event dates. Some providers may return no dated evidence.
 
 The default model runs locally. Optional GPT synthesis requires setting both OPENAI_API_KEY and AETHER_GPT_MODEL on the server, using a Chat Completions model with JSON mode. Keep credentials out of the repository. Enabling this sends questions and selected public excerpts to OpenAI, billed separately from Produck. Disclose this to users before deploying. Limit spending at the provider. The app filters invalid citation numbers and unsupported numbers, but cannot guarantee factual accuracy. Failed requests fall back to local ranking or linked passages.
+
+## What-If Lab
+
+Open the lab below the research bar, or launch it from a comparison report. Report labels transfer automatically. Enter your own prices in a single currency for the same time period. Each plan has one fixed fee and a constant per-unit rate. The graph marks break-even and tests whether a 20% change in usage changes the recommendation. Download the assumptions and results as text. The starting prices are illustrative.
+
+The research bar can solve four narrow question types locally. A small classifier trained on 80 phrases selects a calculation or ordering routine. Arithmetic and ordering use explicit rules. Unsupported questions can still go to Produck. Try “Price 1200 with 20% discount then 18% GST”, “500 g at 90 or 1 kg at 160, which is cheaper?”, “Percentage change from 75 to 60”, or “Ria is faster than Sam. Sam is faster than Tom. Who is fastest?”. Use single-word names for ranking. Verify that the displayed steps match your inputs.
+
+Run `node reason-train.mjs` to rebuild the classifier and `node reason-checks.mjs` to check the local reasoning and lab.

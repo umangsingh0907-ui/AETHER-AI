@@ -156,3 +156,27 @@ article a{margin-top:auto}
   .brief a[href]::after{content:" (" attr(href) ")";overflow-wrap:anywhere;font-size:10px}
 }
 @media(max-width:480px){#connect{font-size:12px;padding:9px}.brand{font-size:21px}nav button{padding:7px}#query{font-size:16px}.start #hero{padding-top:22px}}
+
+#lab{max-width:738px;margin:16px auto 0;text-align:left;color:#40362f;scroll-margin-top:18px}
+#lab>summary{cursor:pointer;list-style:none;text-align:center;font-size:14px;font-weight:600;color:#8d3b23}
+#lab>summary span{margin-left:7px;color:#746458;font-weight:400}
+.scenario{margin-top:14px;border-radius:22px;background:#fffdf9;border:1px solid #e4d6c9;padding:clamp(14px,3vw,28px);box-shadow:0 10px 32px #61391709}
+.lab-top,.lab-usage{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.scenario h2,.scenario h3{font:400 clamp(21px,3vw,26px)/1.25 Georgia,serif;letter-spacing:-.02em;margin:0}
+.scenario p,.scenario small{font:14px/1.5 "Segoe UI",sans-serif;color:#756351;margin:8px 0}
+.lab-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px;margin:20px 0}
+.lab-grid label,.lab-usage label{font-size:13px;min-width:0;font-weight:600}
+.lab-grid label:nth-child(-n+3),#lab-answer p:first-of-type{color:#a24024}
+.lab-grid label:nth-child(n+4),#lab-answer p:last-of-type{color:#515592}
+.lab-grid input,#lab-units{display:block;width:100%;margin-top:5px;padding:10px 8px;box-sizing:border-box;border:1px solid #e7d9cc;border-radius:9px;color:#342922;font-size:15px;font-weight:400;background:#fff}
+.scenario input:focus-visible{outline:2px solid #ab4c2e}
+#lab-range{accent-color:#ab4c2e;min-width:0;flex:1}
+#lab-units{flex:none;width:96px;margin:0}
+#lab-answer{margin-top:18px;border-top:1px solid #eadfce;padding-top:18px}
+#lab-chart{width:100%;display:block;fill:#755c4e;font:14px "Segoe UI",sans-serif}
+#lab-chart:empty{display:none}
+#lab-notes{margin-bottom:14px}
+#reasoning{text-align:left;margin-top:20px;max-width:732px}
+#reasoning small{color:#97432b;letter-spacing:.06em}
+#reasoning li{padding:4px 0;line-height:1.5}
+@media(max-width:540px){.lab-grid{grid-template-columns:1fr 1fr}.lab-grid label:nth-child(3n+1){grid-column:1/-1}.lab-top button{padding:8px 12px}.lab-top{flex-wrap:wrap}}

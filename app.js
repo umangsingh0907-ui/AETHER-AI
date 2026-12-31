@@ -190,8 +190,92 @@ let brief=null
 let loading=false
 let reportStatus=''
 
+function scenarioMath(fees,rates,units){
+  // Integer cents keep crossings and small differences stable.
+  const cost=(i,u)=>fees[i]+rates[i]*u
+  const gap=u=>cost(0,u)-cost(1,u)
+  const slope=rates[0]-rates[1]
+  const cross=slope?(fees[1]-fees[0])/slope:null
+  const low=Math.floor(units*.8),high=Math.ceil(units*1.2)
+  const delta=gap(units)
+  return {cost,delta,cross:cross!==null&&cross>=0?cross:null,
+    totals:[cost(0,units),cost(1,units)],winner:delta===0?null:delta<0?0:1,
+    low,high,stable:Math.sign(gap(low))===Math.sign(gap(high))}
+}
+
+function drawScenario(){
+  const output=el('lab-answer'),chart=el('lab-chart'),notes=el('lab-notes')
+  for(const box of [output,chart,notes])box.replaceChildren()
+  const money=n=>(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+  const units=el('lab-units').valueAsNumber
+  const names=['A','B'].map(k=>el('name'+k).value.trim()||'Plan '+k)
+  const fees=['A','B'].map(k=>Math.round(100*el('fee'+k).valueAsNumber))
+  const rates=['A','B'].map(k=>Math.round(100*el('rate'+k).valueAsNumber))
+  const invalid=[...el('lab').querySelectorAll('input[type=number]')].some(f=>!f.value||!f.validity.valid)
+  el('lab-export').disabled=invalid
+  if(invalid){output.textContent='Use whole units from 0 to 1,000,000 and non-negative prices with up to two decimal places.';return}
+  const {cost,delta,cross,totals,winner,low,high,stable}=scenarioMath(fees,rates,units)
+  const top=Math.min(1000000,Math.max(300,Math.ceil(units/300)*300,cross!==null&&cross<=1000000?Math.ceil(cross*1.25):0))
+  el('lab-range').max=top
+  el('lab-range').value=units
+  output.append(node('h3',winner===null?'Both plans cost the same.':names[winner]+' saves '+money(Math.abs(delta))+' at '+units+' units.'))
+  for(const i of [0,1])output.append(node('p',(i?'B · ':'A · ')+names[i]+'  —  '+money(fees[i])+' + '+money(rates[i])+' × '+units+' = '+money(totals[i])))
+  const ceiling=Math.max(1,cost(0,top),cost(1,top))
+  const x=u=>18+524*u/top,y=n=>158-140*n/ceiling
+  const pen=(tag,attrs,label='')=>{
+    const e=document.createElementNS('http://www.w3.org/2000/svg',tag)
+    for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value)
+    e.textContent=label
+    chart.append(e)
+  }
+  const line=(x1,y1,x2,y2,stroke,width=1,dash='none')=>pen('line',{x1,y1,x2,y2,stroke,'stroke-width':width,'stroke-dasharray':dash})
+  for(let i=0;i<=4;i++)line(18,158-i*35,542,158-i*35,'#e8ddd1')
+  line(x(units),10,x(units),158,'#766b60',1.3,'4 4')
+  for(const i of [0,1]){
+    const color=i?'#515592':'#ae4828'
+    line(18,y(fees[i]),542,y(cost(i,top)),color,3,i?'8 4':'none')
+    pen('circle',{cx:x(units),cy:y(totals[i]),r:5,fill:color,stroke:'white'})
+  }
+  pen('text',{x:18,y:184},'0')
+  pen('text',{x:542,y:184,'text-anchor':'end'},top+' units')
+  if(cross!==null&&cross<=top){
+    pen('circle',{cx:x(cross),cy:y(cost(0,cross)),r:5,fill:'#fff',stroke:'#54382d','stroke-width':2})
+  }
+  const threshold=cross===null?(delta===0?'The costs are identical at every usage level.':'The plans never cross at non-negative usage.'):
+    (Number.isInteger(cross)?'Equal cost at '+cross+' units.':'The cheaper plan switches between '+Math.floor(cross)+' and '+Math.ceil(cross)+' units.')+
+    ' Above that, '+names[rates[0]<rates[1]?0:1]+' costs less.'
+  notes.append(node('strong',threshold),node('p','Usage stress test · '+low+'–'+high+' units. '+(stable?'The result stays the same across this range.':'The recommendation changes or reaches a tie in this range.')))
+}
+
+function openScenario(){
+  el('lab').open=true
+  drawScenario()
+  el('lab').scrollIntoView({behavior:'smooth',block:'start'})
+}
+el('lab').addEventListener('toggle',()=>{if(el('lab').open)drawScenario()})
+el('lab').addEventListener('input',event=>{
+  if(event.target===el('lab-range'))el('lab-units').value=event.target.value
+  el('lab-origin').textContent='Your assumptions · Runs locally'
+  drawScenario()
+})
+el('lab-reset').onclick=()=>{
+  for(const input of el('lab').querySelectorAll('input'))input.value=input.defaultValue
+  el('lab-origin').textContent='Illustrative values · Runs locally'
+  drawScenario()
+}
+el('lab-export').onclick=()=>{
+  const text=['Aether · What-If Lab',el('lab-origin').textContent,el('lab-answer').innerText,el('lab-notes').innerText].join('\n\n')
+  const a=node('a','')
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+  a.download='aether-scenario.txt'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+
 function switchView(view){
   researchMode=view==='research'
+  el('lab').hidden=!researchMode
+  el('reasoning').hidden=true
   planning=view==='planner'
   el('preferences').hidden=researchMode
   renderMemory()
@@ -300,6 +384,97 @@ function passageWeight(text){
 }
 
 // Separate the user's instruction from the subject before searching or ranking.
+function reasoningWords(text){
+  return [...new Set(text.toLowerCase().match(/[a-z]+/g)||[])]
+}
+const routeModel={"keys":["price","unit","rank","change","other"],"weights":{"discount":[2.156,-0.682,-0.735,-0.726,-0.014],"ke":[0.986,-0.171,-0.167,-0.218,-0.429],"baad":[0.986,-0.171,-0.167,-0.218,-0.429],"gst":[1.562,-0.753,-0.751,-0.794,0.736],"price":[0.584,-0.515,-0.519,-0.519,0.968],"after":[1.06,-0.136,-0.131,-0.132,-0.661],"and":[0.136,-0.191,-0.184,-0.261,0.5],"tax":[1.407,-0.7,-0.789,-0.78,0.863],"then":[1.11,-0.223,-0.217,-0.22,-0.45],"off":[1.609,-0.303,-0.297,-0.296,-0.713],"fir":[0.876,-0.172,-0.166,-0.168,-0.37],"pehle":[0.422,-0.067,-0.063,-0.065,-0.228],"phir":[0.422,-0.067,-0.063,-0.065,-0.228],"offer":[0.517,-0.077,-0.075,-0.127,-0.237],"kitna":[0.214,-0.616,-0.614,0.659,0.356],"final":[0.267,-0.051,-0.05,-0.049,-0.117],"included":[0.287,-0.05,-0.048,-0.049,-0.139],"chhoot":[0.816,-0.172,-0.172,-0.169,-0.304],"aur":[1.072,-0.202,-0.201,-0.199,-0.471],"sales":[0.279,-0.047,-0.045,-0.046,-0.141],"plus":[0.618,-0.134,-0.135,-0.133,-0.216],"hua":[0.308,-0.193,-0.164,0.482,-0.434],"pe":[0.263,-0.032,-0.03,-0.031,-0.17],"lagao":[0.263,-0.049,-0.048,-0.048,-0.117],"vat":[0.525,-0.119,-0.116,-0.117,-0.173],"kaunsa":[-0.237,0.993,-0.244,-0.233,-0.279],"pack":[-0.264,1.25,-0.31,-0.318,-0.358],"sasta":[-0.392,1.882,-0.715,-0.39,-0.386],"which":[-0.542,1.034,0.211,-0.568,-0.135],"is":[-1.245,-0.255,1.222,-1.083,1.361],"cheaper":[-0.299,1.466,-0.434,-0.301,-0.432],"per":[-0.413,1.972,-0.581,-0.414,-0.563],"kg":[-0.037,0.284,-0.106,-0.038,-0.103],"better":[-0.219,0.877,-0.219,-0.219,-0.219],"value":[-0.219,0.877,-0.219,-0.219,-0.219],"for":[-0.219,0.877,-0.219,-0.219,-0.219],"money":[-0.219,0.877,-0.219,-0.219,-0.219],"cost":[-0.256,0.988,-0.239,-0.255,-0.238],"litre":[-0.173,0.666,-0.16,-0.173,-0.161],"kis":[-0.111,0.662,-0.172,-0.219,-0.16],"ka":[-0.202,1.112,-0.258,-0.365,-0.287],"rate":[-0.677,0.251,-0.729,0.805,0.35],"kam":[-0.198,0.555,-0.244,0.112,-0.225],"hai":[-0.498,1.173,0.506,-0.594,-0.587],"unit":[-0.235,1.19,-0.32,-0.233,-0.402],"compare":[-0.37,1.62,-0.353,-0.42,-0.477],"gram":[-0.085,0.33,-0.081,-0.085,-0.079],"kaun":[-0.621,0.601,1.26,-0.62,-0.62],"sa":[-0.131,0.696,-0.304,-0.131,-0.131],"padega":[-0.131,0.696,-0.304,-0.131,-0.131],"more":[-0.098,1.29,-0.552,-0.105,-0.534],"economical":[-0.098,1.29,-0.552,-0.105,-0.534],"deal":[-0.442,1.857,-0.51,-0.437,-0.468],"sasti":[-0.122,0.55,-0.191,-0.119,-0.118],"kaunsi":[-0.122,0.55,-0.191,-0.119,-0.118],"best":[-0.152,0.23,-0.933,-0.153,1.008],"costs":[-0.091,0.41,-0.119,-0.09,-0.109],"less":[-0.091,0.41,-0.119,-0.09,-0.109],"item":[-0.091,0.41,-0.119,-0.09,-0.109],"prices":[-0.348,0.608,-0.351,-0.355,0.446],"dono":[-0.129,0.686,-0.3,-0.129,-0.129],"mein":[-0.129,0.686,-0.3,-0.129,-0.129],"who":[-0.402,-0.613,1.895,-0.426,-0.454],"fastest":[-0.086,-0.145,0.74,-0.092,-0.418],"sabse":[-0.484,-0.957,2.401,-0.48,-0.48],"tez":[-0.109,-0.173,0.499,-0.109,-0.109],"taller":[-0.084,-0.142,0.725,-0.09,-0.409],"lamba":[-0.106,-0.169,0.488,-0.106,-0.106],"the":[-0.374,-1.008,1.43,-0.394,0.346],"slowest":[-0.064,-0.226,0.957,-0.068,-0.599],"shortest":[-0.081,-0.136,0.699,-0.087,-0.395],"dheere":[-0.104,-0.166,0.478,-0.104,-0.104],"oldest":[-0.044,-0.057,0.402,-0.046,-0.256],"cheapest":[-0.06,-0.214,0.909,-0.064,-0.57],"rank":[-0.227,-0.222,0.999,-0.224,-0.326],"by":[-0.439,-0.434,1.841,-0.436,-0.532],"speed":[-0.298,-0.364,0.459,-0.342,0.545],"chhota":[-0.067,-0.25,0.448,-0.065,-0.065],"mehenga":[-0.113,-0.226,0.561,-0.111,-0.111],"kya":[-0.113,-0.226,0.561,-0.111,-0.111],"youngest":[-0.04,-0.052,0.374,-0.042,-0.24],"order":[-0.215,-0.215,0.855,-0.215,-0.209],"height":[-0.215,-0.215,0.855,-0.215,-0.209],"tallest":[-0.039,-0.05,0.362,-0.04,-0.234],"most":[-0.049,-0.16,0.638,-0.051,-0.378],"expensive":[-0.049,-0.16,0.638,-0.051,-0.378],"percentage":[-0.722,-0.741,-0.741,3.065,-0.86],"increase":[-0.245,-0.244,-0.245,0.969,-0.234],"percent":[-0.779,-0.781,-0.749,3.288,-0.978],"change":[-0.498,-0.269,-0.267,0.623,0.41],"growth":[-0.368,-0.59,-0.362,1.885,-0.566],"kitne":[-0.159,-0.174,-0.146,0.614,-0.135],"badha":[-0.396,-0.288,-0.289,1.382,-0.409],"difference":[-1.206,-0.175,-0.17,0.4,1.151],"from":[-0.087,-0.112,-0.112,0.486,-0.174],"initial":[-0.087,-0.112,-0.112,0.486,-0.174],"decrease":[-0.172,-0.171,-0.171,0.678,-0.165],"gira":[-0.137,-0.138,-0.139,0.544,-0.129],"pratishat":[-0.327,-0.217,-0.217,1.103,-0.342],"what":[-0.59,-0.425,-0.994,0.271,1.738],"drop":[-0.094,-0.1,-0.086,0.55,-0.271],"rise":[-0.307,-0.326,-0.326,0.515,0.444],"decline":[-0.168,-0.167,-0.167,0.664,-0.161],"how":[-0.245,-0.245,-0.246,0.07,0.667],"much":[-0.066,-0.066,-0.066,0.284,-0.086],"did":[-0.066,-0.066,-0.066,0.284,-0.086],"it":[-0.066,-0.066,-0.066,0.284,-0.086],"grow":[-0.066,-0.066,-0.066,0.284,-0.086],"in":[-0.066,-0.066,-0.066,0.284,-0.086],"explain":[-1.077,-0.28,-0.28,-0.275,1.913],"latest":[-0.656,-0.487,-0.416,-0.415,1.974],"richest":[-0.047,-0.06,-1.322,-0.05,1.478],"person":[-0.047,-0.06,-1.322,-0.05,1.478],"of":[-0.399,-0.461,-0.319,-0.505,1.684],"a":[-0.426,-0.197,-0.277,-0.184,1.084],"car":[-0.203,-0.118,-0.119,-0.118,0.558],"train":[-0.085,-0.385,-0.556,-0.092,1.118],"fast":[-0.085,-0.385,-0.556,-0.092,1.118],"kharcha":[-0.369,-0.246,-0.246,-0.457,1.319],"aayega":[-0.369,-0.246,-0.246,-0.457,1.319],"why":[-0.452,-0.26,-0.257,-0.371,1.341],"does":[-0.452,-0.26,-0.257,-0.371,1.341],"inflation":[-0.14,-0.162,-0.163,-0.225,0.69],"interest":[-0.199,-0.347,-0.203,-0.39,1.139],"news":[-0.153,-0.244,-0.164,-0.164,0.726],"about":[-0.153,-0.244,-0.164,-0.164,0.726],"do":[-0.181,-0.181,-0.181,-0.213,0.757],"solar":[-0.181,-0.181,-0.181,-0.213,0.757],"cells":[-0.181,-0.181,-0.181,-0.213,0.757],"work":[-0.181,-0.181,-0.181,-0.213,0.757],"between":[-1.127,-0.064,-0.059,-0.083,1.333],"phone":[-0.052,-0.242,-0.814,-0.056,1.164]}}
+function reasoningRoute(text){
+  const words=reasoningWords(text)
+  const scores=routeModel.keys.map((_,i)=>words.reduce((total,w)=>total+(routeModel.weights[w]?.[i]||0),0))
+  const best=Math.max(...scores)
+  return best>.45?routeModel.keys[scores.indexOf(best)]:'other'
+}
+function localReasoning(input){
+  const q=input.toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1').trim()
+  const kind=reasoningRoute(q)
+  const fmt=n=>Number(n.toFixed(4)).toString()
+  const nums=[...q.matchAll(/\d+(?:\.\d+)?/g)].map(m=>+m[0])
+  const result=(answer,...steps)=>({answer,steps,kind})
+  const clarify=()=>result('Please specify the amounts, units and order of operations.')
+  if(kind==='rank'||/ than | se /i.test(q)&&!nums.length)return chainAnswer(input)
+  if(!nums.length||kind==='other')return
+  const currencies=new Set((q.match(/[$€£₹]|\b(?:usd|inr|eur|gbp)\b/g)||[]).map(c=>({usd:'$',inr:'₹',eur:'€',gbp:'£'}[c]||c)))
+  const invalid=currencies.size>1||nums.some(x=>!Number.isFinite(x)||x>1e10)||/[-−]\s*\d|\d,\d|\.\d+\.\d|(?:^|\s)\.\d|\d\s*(?:thousand|lakh|crore|million|billion|k\b)/.test(q)
+  if(kind==='price'&&/\b(discount|chhoot|off)\b/.test(q)&&/%/.test(q)){
+    const rates=[...q.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map(m=>+m[1])
+    const prices=q.replace(/\d+(?:\.\d+)?\s*%/g,'').match(/\d+(?:\.\d+)?/g)||[]
+    const [discount,tax=0]=rates, price=Number(prices[0])
+    const hasTax=/\b(tax|gst|vat)\b/.test(q)
+    if(invalid||prices.length!==1||discount>100||tax>100||rates.length!==(hasTax?2:1)||rates.length!==q.split('%').length-1||
+      /included|inclusive|already|before discount|cashback|shipping|original price|reverse|pre.tax|double|extra/.test(q)||
+      (hasTax&&q.search(/\b(tax|gst|vat)\b/)<q.search(/\b(discount|chhoot|off)\b/)))return clarify()
+    const reduced=price*(100-discount)/100, final=reduced*(100+tax)/100
+    const steps=[('After discount')+' · '+price+' × '+fmt(100-discount)+' / 100 = '+fmt(reduced)]
+    if(hasTax)steps.push(('Tax on the reduced price')+' · '+fmt(reduced)+' × '+fmt(100+tax)+' / 100 = '+fmt(final))
+    return result('Final price is '+[...currencies].join('')+final.toFixed(2)+'.',...steps)
+  }
+  if(kind==='change'&&/\b(percent|percentage|pratishat)\b|%/.test(q)&&/\b(from|se|to)\b/.test(q)){
+    if(nums.length!==2||invalid||/%|per year|annual|cagr/.test(q))return clarify()
+    const [start,end]=nums
+    if(start===0)return result('Percentage change is undefined from a zero starting value.')
+    const delta=end-start, rate=100*delta/start
+    return result(('Percentage change ')+fmt(rate)+'%',
+      end+' − '+start+' = '+fmt(delta),fmt(delta)+' / '+start+' × 100 = '+fmt(rate)+'%')
+  }
+  if(kind==='unit'&&nums.length>=4&&/\b(kg|g|ml|litres?|liters?|l|grams?|items?|pieces?|pcs)\b/.test(q)){
+    const matches=[...q.matchAll(/(\d+(?:\.\d+)?)\s*(kg|g|ml|litres?|liters?|l|grams?|items?|pieces?|pcs)\b/g)]
+    if(invalid||matches.length!==2||nums.length!==4||/%|discount|tax|shipping|delivery|cashback/.test(q))return clarify()
+    const units=matches.map(m=>m[2])
+    const base=units.map(u=>/^(g|kg)/.test(u)?'kg':/^(l|ml)/.test(u)?'L':'item')
+    const prices=q.replace(/\d+(?:\.\d+)?\s*(kg|g|ml|litres?|liters?|l|grams?|items?|pieces?|pcs)\b/g,'').match(/\d+(?:\.\d+)?/g)
+    const sizes=matches.map((m,i)=>+m[1]/(/^(g|ml)/.test(units[i])?1000:1))
+    if(base[0]!==base[1]||sizes.includes(0)||prices?.length!==2)return clarify()
+    const rates=sizes.map((s,i)=>+prices[i]/s)
+    const win=rates[0]<rates[1]?1:2
+    const title=Math.abs(rates[0]-rates[1])<1e-8?('Both have the same unit price.'):
+      'Pack '+win+(' costs less per unit.')
+    return result(title,...rates.map((r,i)=>'Pack '+(i+1)+' · '+prices[i]+' / '+fmt(sizes[i])+' '+base[i]+' = '+fmt(r)+' per '+base[i]))
+  }
+}
+
+function chainAnswer(input){
+  const rel={faster:['fastest','slowest','tez','slow'],taller:['tallest','shortest','lamba','chhota'],older:['oldest','youngest','bada','chhota'],cheaper:['cheapest','most expensive','sasta','mehenga']}
+  const pieces=input.trim().split(/[.;,?\n]+|\s+(?:and|aur)\s+/i).map(s=>s.trim()).filter(Boolean)
+  const ask=pieces.pop()||''
+  if(pieces.length<2||pieces.length>12)return
+  const edges=new Map(),labels=new Map()
+  let axis
+  for(const part of pieces){
+    const en=part.match(/^([\w-]+) is (faster|taller|older|cheaper) than ([\w-]+)$/i)
+    const hn=part.match(/^([\w-]+) ([\w-]+) se (tez|lamba|bada|sasta) hai[n]?$/i)
+    if(!en&&!hn)return
+    const [a,b]=en?[en[1],en[3]]:[hn[1],hn[2]]
+    const key=en?en[2].toLowerCase():Object.keys(rel).find(k=>rel[k][2]===hn[3].toLowerCase())
+    if(axis&&key!==axis)return
+    axis=key
+    for(const s of [a,b])labels.set(s.toLowerCase(),s)
+    const x=a.toLowerCase(),y=b.toLowerCase()
+    if(!edges.has(x))edges.set(x,new Set())
+    edges.get(x).add(y)
+  }
+  const dir=rel[axis].findIndex(w=>new RegExp('\\b'+w+'\\b','i').test(ask))
+  if(dir<0)return
+  const remaining=new Set(labels.keys()),order=[]
+  while(remaining.size){
+    const heads=[...remaining].filter(x=>![...remaining].some(y=>edges.get(y)?.has(x)))
+    if(heads.length!==1)return {answer:'These facts do not establish one consistent order.',steps:pieces,kind:'rank'}
+    remaining.delete(heads[0])
+    order.push(labels.get(heads[0]))
+  }
+  const winner=dir%2?order.at(-1):order[0]
+  return {answer:winner+' is the '+rel[axis][dir%2]+'.',steps:[...pieces,order.join(' → ')],kind:'rank'}
+}
+
 function researchIntent(question,previous=''){
   question=question.trim().replace(/^(?:please |can you |could you |mujhe |bhai )+/i,'').replace(/\s+(?:please|in simple terms|in simple words|with sources|with citations)[?.!]*$/i,'')
   const plain=question.trim().replace(/[.?!]+$/,'')
@@ -640,8 +815,7 @@ async function composeAnswer(report,question,isFollowUp=false){
   if(!selected.length||!selected.every(f=>report.sources[f.index].contextId))return
   report.composing=true
   try{
-    const hinglish=/\b(kya|kaise|btao|batao|samjhao|hain|mujhe|isme|aaj|abhi)\b/i.test(question+' '+report.question)
-    const request={question:(hinglish?'Hinglish mein samjhao: ':'')+intent.query,ids:selected.map(row=>report.sources[row.index].contextId),
+    const request={question:intent.query,ids:selected.map(row=>report.sources[row.index].contextId),
       ranges:selected.map(f=>[f.start,f.start+f.quote.length])}
     // The local search endpoint accepts 400 characters including the prefix.
     while(JSON.stringify(request).length>390&&selected.length>2){
@@ -774,6 +948,7 @@ function renderMemory(){
       loading=false
       el('go').disabled=false
       brief={...structuredClone(entry),archived:true}
+      el('reasoning').hidden=true
       reportStatus='Saved locally on '+entry.time+'. Open a new search to refresh the data. '+(entry.warnings||'')
       el('query').value=entry.question
       box.open=false
@@ -971,6 +1146,19 @@ function renderReport(){
     panel.append(back)
   }
   panel.append(node('b','RESEARCH BRIEF'),node('h2',question))
+  if(brief.intent?.sides){
+    const labButton=node('button','Compare costs in What-If Lab ↗')
+    labButton.onclick=()=>{
+      for(const [i,k] of ['A','B'].entries()){
+        el('name'+k).value=brief.intent.sides[i].slice(0,26)
+        el('fee'+k).value=''
+        el('rate'+k).value=''
+      }
+      el('lab-origin').textContent='Enter your own prices · No prices inferred from sources'
+      openScenario()
+    }
+    panel.append(labButton)
+  }
   const providers=[...new Set(sources.flatMap(s=>s.source.split(' + ')))]
   panel.append(node('p',providers.join('  ·  ')+'  ·  '+brief.time))
   const lines=['# '+question,'',brief.time,'','## Key excerpts','']
@@ -1142,6 +1330,27 @@ function renderReport(){
 }
 
 async function researchQuestion(question){
+  const box=el('reasoning')
+  box.hidden=true
+  const solution=localReasoning(question)
+  if(solution){
+    ++searchNumber
+    loading=false
+    el('go').disabled=false
+    reportStatus=''
+    brief=null
+    render()
+    box.replaceChildren(node('small','LOCAL REASONING · Based on your inputs'),node('h2',solution.answer))
+    const steps=node('ol','')
+    for(const step of solution.steps)steps.append(node('li',step))
+    box.append(steps)
+    const labButton=node('button','Open What-If Lab ↗')
+    labButton.onclick=openScenario
+    if(['price','unit'].includes(solution.kind))box.append(labButton)
+    box.hidden=false
+    box.scrollIntoView({block:'nearest'})
+    return
+  }
   if(!live){el('settings').showModal();return}
   const intent=researchIntent(question,brief?.turns.at(-1)?.subject||brief?.intent.subject)
   if(intent.continuation||!intent.subject){
