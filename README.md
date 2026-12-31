@@ -38,7 +38,15 @@ The latest 200 ratings, including their questions, URLs and excerpts, stay in br
 
 ## Run locally
 
-Use Node.js 22 or 24. Run `node server.mjs` in the project folder and open [Aether](http://127.0.0.1:4328/). Windows users can also double-click `Start Aether.cmd`.
+Use Node.js 24 with built-in SQLite. Run `node server.mjs` in the project folder and open [Aether](http://127.0.0.1:4328/). Windows users can also double-click `Start Aether.cmd`.
+
+## Free searches and personal keys
+
+Set `PRODUCK_API_KEY` as a server secret to sponsor five successful new searches or deadline checks per browser each day. Without that secret, users connect their own keys. Never put a key in frontend code or Git. For public hosting, set `AETHER_ORIGIN` to the public HTTPS origin and forward the original Host header. The app listens on `PORT` or `AETHER_PORT`. Use one Node process and a persistent writable file for `AETHER_USAGE_DB` (default `aether-usage.sqlite`).
+
+Free use resets at midnight Asia/Kolkata. Counts use an anonymous cookie and persist in SQLite. A browser can reset this identifier by clearing cookies, so this is a convenience limit, not a guaranteed spending cap. One search may use several provider credits. Repeated matching queries in the same browser and mode use a ten-minute memory cache while available. Follow-ups on existing evidence use local scoring.
+
+After the limit, a new search prompts for a personal Produck key. Connect it and repeat the search. Personal mode uses that key until disconnection, server restart or 30 minutes of inactivity. Disconnect to use the free quota again. Switching modes keeps counters separate. Run `node access-checks.mjs` to exercise these flows with simulated providers and no credit usage.
 
 The optional **Opportunities** tab ranks listings using local preferences and relevance feedback. Save a result and open **My plan** to track preparation tasks. Sample listings are fictional. Plans stay in the current browser. Deadline checks require page access and can fail independently of search.
 

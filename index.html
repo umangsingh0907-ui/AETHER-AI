@@ -22,6 +22,7 @@
 <input id="query" maxlength="380" aria-label="Research question" placeholder="Ask a question or enter a topic" required>
 <button id="go" aria-label="Search">↑</button>
 </form>
+<p id="allowance" role="status" hidden></p>
 <details id="preferences" hidden>
 <summary id="profileTitle">Personalise my matches</summary>
 <form id="profile">
@@ -45,11 +46,12 @@
 </main>
 <dialog id="settings">
 <button id="close" aria-label="Close">×</button>
-<h2>Connect Produck</h2>
-<p>Use your <a href="https://agentic.tryproduck.com/quickstart" target="_blank" rel="noopener">Produck API key</a> to search live sources. The local server holds it in memory until you disconnect or stop the server.</p>
+<h2 id="accessTitle">Connect Produck</h2>
+<p id="accessInfo"></p>
+<p id="keyHelp">Use your <a href="https://agentic.tryproduck.com/dashboard/api-keys" target="_blank" rel="noopener noreferrer">personal Produck API key</a>. New searches use your Produck credits. Aether keeps the key in server memory until you disconnect, the session expires or the server stops.</p>
 <form id="auth">
 <input id="key" type="password" autocomplete="off" aria-label="Produck API key" placeholder="Produck API key" required>
-<button class="primary">Test connection</button>
+<button class="primary">Use my key</button>
 </form>
 <button id="disconnect" hidden>Disconnect</button>
 <p id="message" role="status"></p>
