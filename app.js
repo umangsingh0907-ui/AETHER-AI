@@ -300,19 +300,56 @@ function passageWeight(text){
 
 // Separate the user's instruction from the subject before searching or ranking.
 function researchIntent(question,previous=''){
+  question=question.trim().replace(/^(?:please |can you |could you |mujhe |bhai )+/i,'').replace(/\s+(?:please|in simple terms|in simple words|with sources|with citations)[?.!]*$/i,'')
+  const plain=question.trim().replace(/[.?!]+$/,'')
+  const comparison=plain.match(/^(?:compare\s+|(?:what(?:'s| is) the )?differences? between\s+)(.+?)\s+(?:and|with|vs\.?|versus|to)\s+(.+)$/i)||
+    plain.match(/^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i)||plain.match(/^(.+?)\s+aur\s+(.+?)\s+(?:mein|me|mae)\s+(?:kya\s+)?(?:farak|fark|difference)(?: hai[n]?)?$/i)
+  if(comparison){
+    const sides=comparison.slice(1).map(x=>x.trim())
+    const subject=sides.join(' vs ')
+    return {subject,sides,detailed:true,query:subject+' differences'}
+  }
+  const tradeoffs=plain.match(/^(?:(?:what are (?:the )?)?(?:pros and cons|advantages and disadvantages|benefits and risks)(?: of| for)?)(?:\s+(.+))?$/i)||plain.match(/^(.+?)\s+(?:ke\s+)?(?:pros and cons|fayde aur nuksan|faayde aur nuksaan)$/i)
+  if(tradeoffs){
+    const contextual=!tradeoffs[1]||/^(it|this|that)$/i.test(tradeoffs[1])
+    const subject=contextual?previous:tradeoffs[1]
+    return {subject,tradeoffs:true,detailed:true,continuation:contextual,query:'Benefits and drawbacks of '+subject}
+  }
+  const follow=plain.match(/^(?:what (?:are|about) (?:its |the )?|give me |show me |any |aur |iske |iski )?(examples?|applications?|uses?|benefits?|advantages?|risks?|limitations?|drawbacks?|disadvantages?|costs?|price|fayde|nuksan)(?: batao| btao)?$/i)
+  if(follow&&previous){
+    const focus=/benefit|advantage|fayde/i.test(follow[1])&&!/^dis/i.test(follow[1])?'Benefits':
+      /risk|limitation|drawback|disadvantage|nuksan/i.test(follow[1])?'Drawbacks':
+      /price|cost/i.test(follow[1])?'Costs':'Uses and examples'
+    return {subject:previous,focus,detailed:true,continuation:true,query:focus+' of '+previous}
+  }
+  const how=plain.match(/^(.+?)\s+(?:kaise|kese|kse)\s+(?:kaam|kam|work)\s+(?:kart[ai]|krt[ai]|krta|karta|karte)(?:\s+(?:hai|hain|h))?$/i)
+  if(how)question='How does '+how[1]+' work?'
+  if(/^(?:how does (?:it|this|that) work|kaise kaam karta hai)$/i.test(plain)&&previous){
+    return {subject:previous,mechanism:true,detailed:true,continuation:true,query:'How does '+previous+' work?'}
+  }
+  const current=/\b(what(?:['’]s| is) new|recent|latest|new developments|new research)\b/i.test(question)
+  if(current){
+    const subject=question.replace(/[?.!]\s*(?:brief me|give me|include|cite|with)\b.*$/i,'')
+      .replace(/^(?:what(?:['’]s| is) new|what are the latest|latest|recent|new)\s+(?:(?:research|developments|papers|advances|findings|updates|news)\s+)?(?:(?:in|on|about|for)\s+)?/i,'')
+      .replace(/\s+with (?:papers|sources|citations).*$/i,'').replace(/[?.!]+$/,'').trim()
+    return {subject,current:true,detailed:true,query:('Latest research on '+subject).slice(0,380)}
+  }
   const detail=/\b(?:elab+orat\w*|elborat\w*|explain|expand|describe|in detail|details?|tell me more|go deeper|samjha\w*|samjho|batao|btao|aur batao|aur btao|vistaar|विस्तार|समझाओ)\b/i
   const detailed=detail.test(question)||/समझाओ|विस्तार से/.test(question)||/^(more|aur|विस्तार से|समझाओ)[.?! ]*$/i.test(question)
-  const definition=/^(what (is|are)|define)\b|\bkya (hai|hain|hota hai)\b/i.test(question)
+  const definition=/^(what (is|are)|define)\b|\bkya (?:hot[ai] )?(?:hai[n]?|h)\b/i.test(question)
   let subject=question.trim()
   if(detailed||definition){
     subject=subject.replace(/^(?:(?:please|can you|could you|tell me|give me|a detailed explanation of|in detail|in simple words|what is|what are|define|elab+orat\w*|elborat\w*|explain|expand|describe|more|details?|on|about|aur|mujhe|thoda|isko|ise|bhai)\b[\s,:-]*)+/i,'')
-      .replace(/(?:\s+(?:in detail|in simple words|further|please|more|kya (?:hai|hain|hota hai)|ke baare (?:me|mein)|detail (?:me|mein|se)|samjha\w*|btao|batao|karo|kro|aur|elab+orat\w*|elborat\w*))+[.?! ]*$/i,'')
+      .replace(/(?:\s+(?:in detail|in simple words|further|please|more|kya (?:hot[ai] )?(?:hai[n]?|h)|ke baare (?:me|mein)|detail (?:me|mein|se)|samjha\w*|btao|batao|karo|kro|aur|elab+orat\w*|elborat\w*))+[.?! ]*$/i,'')
       .replace(/[?.!]+$/,'').trim()
     if(/^(?:(?:it|that|this|the answer|previous answer|aur|more|kro|karo|further|detail|me|mein|se|samjha\w*|batao|btao|please)\s*)+$|^(विस्तार से|समझाओ)$/i.test(subject))subject=''
   }
+  if(/^(?:how|why|when|who|where|which|what)\b/i.test(plain)&&!definition&&!/^how (?:do|does) (?:it|this) work/i.test(plain)&&!how)subject=plain
   const continuation=detailed&&!subject
   if(continuation)subject=previous
-  const overview=(definition||detailed)&&!/^(how|why|when|where|which|compare|what causes)\b/i.test(subject)&&!/\b(problems?|issues?|disadvantages?|limitations?|risks?|advantages?|benefits?|costs?|vs|versus|price|challenges?)\b/i.test(subject)
+  const mechanism=subject.match(/^how (?:do|does) (.+?) work[?.!]*$/i)
+  if(mechanism)return {subject:mechanism[1],mechanism:true,detailed:true,query:subject}
+  const overview=(definition||detailed)&&!/^(how|why|when|where|which|compare|what causes|who)\b/i.test(subject)&&!/\b(problems?|issues?|disadvantages?|limitations?|risks?|advantages?|benefits?|costs?|vs|versus|price|challenges?)\b/i.test(subject)
   const query=!subject?'':overview?'What is '+subject+' and how does it work?':subject
   return {subject,detailed,overview,continuation,query:query.slice(0,380)}
 }
@@ -348,8 +385,9 @@ function outline(ranked){
 // Query-biased TextRank selects representative excerpts from different sources.
 function analyse(question,sources,intent=researchIntent(question)){
   const topic=terms(intent.subject)
+  if(intent.sides)topic.delete('vs')
   for(const word of ['do','doe','work','explain','tell','me','please','a','an','it','of','in','about','to','i','there','these','they','we','that','their','be','could','would','should'])topic.delete(word)
-  const asksHow=!intent.overview&&/^\s*(how|why)\b/i.test(intent.subject)
+  const asksHow=intent.mechanism||(!intent.overview&&/^\s*(how|why)\b/i.test(intent.subject))
   const explains=c=>/\b(because|due to|converts?|turns?|allows?|enables?|causes?|prevents?|results? in|mechanism|reduces?|reducing|produces?|drives?|moves?|pushes?|forces?|by \w+ing)\b/i.test(c.quote)
   const candidates=[]
   sources.forEach((source,index)=>{
@@ -357,16 +395,20 @@ function analyse(question,sources,intent=researchIntent(question)){
     const titleTerms=terms(source.title)
     const titleMatch=overlap(titleTerms,topic)
     for(const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)){
-      const quote=sentence.trim()
-      if(quote.length<40||quote.length>320||!/[.]$/.test(quote)||/cookie|sign in|subscribe|https?:|copyright|privacy policy|javascript|\.\.\.|[…|]|part \d|abstract:|et al\.|fig\.|references used|download a pdf|^references|^\W*\d+\. |[\[\]{}]/i.test(quote))continue
+      const quote=sentence.trim().replace(/^.*(?:TL;DR:|Key Takeaways:|FAQs >)\s*/i,'')
+      if(quote.length<30||quote.length>320||!/[.]$/.test(quote)||/cookie|sign in|subscribe|https?:|copyright|privacy policy|(?:enable|requires?|disable[ds]?) javascript (?:to|for|in)|javascript (?:is disabled|must be enabled)|\.\.\.|[…|]|part \d|abstract:|et al\.|fig\.|references used|download a pdf|^references|^\W*\d+\. |[\[\]{}]/i.test(quote))continue
       if(quote.toLowerCase().startsWith(source.title.toLowerCase()+' ') && quote.length<source.title.length+60)continue
       if(asksHow && (/market|statistics show|sales|study was conducted|case study|in this work|this (work|paper|study)|figures? show/i.test(quote)||explanationFit(source)<.2))continue
       if(intent.overview&&/^(?:this|it|they|these|those|we|our|you|its|their|such|and|but|also|therefore|in this)\b|\b(?:our company|our team|contact us|shop now|buy now|learn more|in this article|read more|we offer|we provide)\b/i.test(quote))continue
-      if(!intent.overview&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduces?|improves?|increases?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
+      if(!intent.focus&&!intent.overview&&!intent.sides&&!intent.tradeoffs&&!intent.current&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduces?|improves?|increases?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
+      if(/^(?:read more|learn more|click|contact us|buy now|find out|you can|your |our (?:team|company)|in this (?:article|guide)|we will|in conclusion|explore the|discover the)|\b(?:free trial|sign up now|read the full|click here|table of contents)\b/i.test(quote))continue
+      if((intent.sides||intent.tradeoffs||intent.focus)&&/\b(you|your|our|we|this (?:book|course|article|paper|study)|aims?|examines?|explores?|discusses?|investigates?|highlights?|compares?|introduction to|prerequisite|in this guide|learn how|knowledge of|benefits? (?:and|&) drawbacks?|advantages? (?:and|&) disadvantages?|pros and cons)\b/i.test(quote))continue
+      if(/^(how many|how much|what (?:is |was )?the (?:price|cost|number))\b/i.test(question)&&!/\d|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|million|billion)\b/i.test(quote))continue
+      if(/^(how much (?:does|did).+cost|what (?:is |was )?the (?:price|cost|rental fee))\b/i.test(question)&&!/[₹£$€]|\b(price|costs?|fee|dollars?|rupees?|usd|inr)\b/i.test(quote))continue
       const vector=terms(quote)
       const relevance=overlap(vector,topic)
       const matches=[...topic].filter(t=>vector.has(t)).length
-      if(!matches || (matches<Math.min(2,topic.size) && titleMatch<.2))continue
+      if(!matches || (!intent.sides&&matches<Math.min(2,topic.size) && titleMatch<.2))continue
       const start=text.indexOf(quote)
       const angle=sectionFor(quote,topic)
       const coverage=matches/Math.max(1,topic.size)
@@ -391,10 +433,68 @@ function analyse(question,sources,intent=researchIntent(question)){
     const focus=intent.overview?(1+2*c.coverage)*(c.start<360?1.35:1)*(/\.(edu|gov)(\.|\/)|wikipedia\.org\//i.test(source.url)?1.3:1):1
     const substance=intent.overview&&c.angle!=='Overview'?Math.min(1,c.quote.length/85):1
     const mechanism=c.angle==='How it works'&&/\b(when|by \w+ing|because|through)\b/i.test(c.quote)?1.8:1
-    const score=mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
+    const freshness=intent.current&&source.year?1/(1+Math.max(0,new Date().getFullYear()-source.year)*.4):1
+    const score=freshness*mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
     return {...c,id,features,vote,score}
   }).filter(c=>c.vote!==0).sort((a,b)=>(b.vote||0)-(a.vote||0)||b.score-a.score)
   if(intent.overview)return outline(ranked)
+  const benefits=c=>/\b(benefits? (?:include|of .{2,50} (?:is|are))|advantages? (?:include|of .{2,50} (?:is|are))|improv(?:e[sd]?|ing)|sav(?:e[sd]?|ing)s?|reduc(?:e[sd]?|ing)|efficient|affordable|lower costs?|cheaper|helps?|enables? (?:greater|more|faster|better)|increases? (?:efficiency|productivity)|flexib(?:ility|le)|less expensive|lower emissions|greater autonomy|no commute|work.life balance|freedom|convenience|eliminates?|boosts?)\b/i.test(c.quote)&&!/\b(not|never|disadvantages?|risk of|reduces? (?:efficiency|performance|productivity)|less efficient|poor|worse|harder|burnout|isolation|distraction|challenges?|difficult|blurred)\b/i.test(c.quote)
+  const drawbacks=c=>/\b(disadvantages? (?:include|of .{2,50} (?:is|are))|problems? with|barriers?|drawbacks? (?:include|of .{2,50} (?:is|are))|risks? of|expensive|costly|higher costs?|limited|challenging|difficult\w*|cannot|isolat(?:ion|ed)|lonel\w*|burnout|lack of|unreliable|intermittent|distractions?|harder|blur(?:red|s)?|overwork\w*|high (?:initial |upfront )?costs?)\b/i.test(c.quote)&&!/\b(less expensive|reduces? risks?|lower risks?|fewer difficulties|less difficult|lower costs|overcome|avoid|reduced|less isolation)\b/i.test(c.quote)
+  if(intent.focus){
+    const accepts={'Benefits':benefits,'Drawbacks':drawbacks,'Costs':c=>/[$₹£€]|\b(cost|price|dollars?|rupees?)\b/i.test(c.quote),'Uses and examples':c=>c.angle==='Uses and examples'||/\b(example|for instance|applications?|used (?:in|for|to))\b/i.test(c.quote)}
+    return ranked.filter(accepts[intent.focus]).slice(0,4)
+  }
+  if(intent.sides||intent.tradeoffs){
+    const sides=intent.sides?.map(terms)
+    if(intent.tradeoffs){
+      const concrete=c=>Number(/\b(saves?|reduce[sd]?|improved?|increased?|flexibility|autonomy|isolation|loneliness|burnout|expensive|higher costs?|cheaper|distractions?|less time|more time)\b/i.test(c.quote))
+      ranked.sort((a,b)=>concrete(b)-concrete(a))
+    }
+    const mentions=(c,i)=>sides[i].size>0&&[...sides[i]].every(word=>c.vector.has(word))
+    if(sides){
+      const contrast=c=>/\b(whereas|while|unlike|compared|both|difference|rather than|in contrast|more than|less than|but)\b/i.test(c.quote)
+      ranked.sort((a,b)=>Number(contrast(b))-Number(contrast(a)))
+    }
+    if(sides){
+      const quality=c=>Number(/\b(uses?|supports?|runs?|designed|used|allows?|provides?|primarily|typically|commonly|known for|faster|slower|offers?|can be|more than|less than|built|popular|general.purpose)\b/i.test(c.quote))*2+
+        Number(/\b(while|unlike|whereas|in contrast|both)\b/i.test(c.quote))-Number(/\b(another note|rather|not the case|recommended|learning|learn|tutorial)\b/i.test(c.quote))*3
+      ranked.sort((a,b)=>quality(b)-quality(a))
+    }
+    const direct=sides&&ranked.some(c=>mentions(c,0)&&mentions(c,1))
+    const angles=sides?[
+      ['Direct comparison',c=>mentions(c,0)&&mentions(c,1)],
+      [intent.sides[0],c=>!direct&&mentions(c,0)&&!mentions(c,1)],
+      [intent.sides[1],c=>!direct&&mentions(c,1)&&!mentions(c,0)],
+      ['Further comparison',c=>mentions(c,0)&&mentions(c,1)]
+    ]:[
+      ['Benefits',benefits],
+      ['Drawbacks',drawbacks],
+    ]
+    for(const [angle,test] of angles){
+      const next=ranked.find(c=>test(c)&&!chosen.some(other=>overlap(other.vector,c.vector)>.63))
+      if(next)chosen.push({...next,angle})
+    }
+    if(sides&&sides.some((_,i)=>!chosen.some(c=>mentions(c,i))))return []
+    return chosen
+  }
+  if(intent.current){
+    const year=new Date().getFullYear()
+    const paper=c=>sources[c.index].source.includes('openalex')
+    const recent=c=>paper(c)&&sources[c.index].year>=year-2&&sources[c.index].year<=year
+    const groups=[
+      ['Recent paper',recent],
+      ['Web finding',c=>/exa|tavily/.test(sources[c.index].source)&&!paper(c)],
+      ['Another recent paper',recent],
+      ['Background',c=>sources[c.index].source.includes('wikipedia')],
+      ['Supporting paper',paper],
+      ['Further context',()=>true]
+    ]
+    for(const [angle,accept] of groups){
+      const next=ranked.find(c=>accept(c)&&!chosen.some(other=>other.index===c.index||overlap(other.vector,c.vector)>.58))
+      if(next)chosen.push({...next,angle})
+    }
+    return chosen
+  }
   const angles=[
     ['Explanation',c=>asksHow&&explains(c)],
     ['Background',c=>!asksHow&&sources[c.index].source.includes('wikipedia')],
@@ -434,7 +534,7 @@ function answerLines(pool,intent){
     chosen.push(item)
   }
   for(const item of pool)if(!chosen.includes(item)&&item.angle!=='Limitations')chosen.push(item)
-  return chosen.slice(0,intent.detailed?4:2).map(f=>({index:f.index,quote:f.quote,angle:intent.overview?f.angle:''}))
+  return chosen.slice(0,intent.detailed?4:2).map(f=>({index:f.index,quote:f.quote,angle:intent.overview||intent.current||intent.sides||intent.tradeoffs?f.angle:''}))
 }
 
 async function composeAnswer(report,question,isFollowUp=false){
@@ -444,7 +544,7 @@ async function composeAnswer(report,question,isFollowUp=false){
   const seen=new Set(report.turns.flatMap(t=>t.lines.map(l=>l.quote)))
   const fresh=pool.filter(f=>!seen.has(f.quote))
   if(intent.continuation&&!fresh.length){
-    report.notice='I’ve covered the matching passages in these sources. Try a new search about a specific part of '+previous+'.'
+    report.notice='No new matching passages in this report. Try a fresh search for “'+intent.query+'”.'
     return
   }
   if(!pool.length){
@@ -453,6 +553,7 @@ async function composeAnswer(report,question,isFollowUp=false){
   }
   const available=intent.continuation?fresh:pool
   const turn={question,subject:intent.subject,lines:answerLines(available,intent)}
+  if(intent.tradeoffs&&['Benefits','Drawbacks'].some(label=>!turn.lines.some(l=>l.angle===label)))report.notice='These sources do not clearly support both sides of the trade-off.'
   if(!turn.lines.length){report.notice='No further explanation found in these sources.';return}
   report.turns.push(turn)
   const selected=available.slice(0,6)
@@ -474,6 +575,8 @@ async function composeAnswer(report,question,isFollowUp=false){
     const ranked=selected.map((f,i)=>({...f,priority:f.score*(1+scores[i]*2)}))
     ranked.sort((a,b)=>(b.vote||0)-(a.vote||0)||b.priority-a.priority)
     // Keep the overview first. Compare alternative excerpts within each section.
+    if(intent.sides||intent.tradeoffs)ranked.sort((a,b)=>selected.findIndex(f=>f.angle===a.angle)-selected.findIndex(f=>f.angle===b.angle))
+    if(intent.current)ranked.sort((a,b)=>Number(b.angle==='Recent paper')-Number(a.angle==='Recent paper'))
     const reranked=intent.overview?outline(ranked):ranked
     turn.lines=answerLines(reranked.length>=turn.lines.length?reranked:available,intent)
     turn.ranked=true
@@ -522,13 +625,19 @@ function renderReport(){
       const ref='['+(index+1)+']'
       const display='“'+quote+'”'
       const paragraph=node('p',display+' ')
-      paragraph.append(citation(source,ref+' '+new URL(source.url).hostname))
+      paragraph.append(citation(source,ref+' '+new URL(source.url).hostname+(source.year?' · '+source.year:'')))
       answer.append(paragraph)
+      if(source.source.includes('openalex')){
+        const paper=node('p','')
+        paper.className='paper-link'
+        paper.append(citation(source,source.title+(source.year?' ('+source.year+')':'')+' ↗'))
+        answer.append(paper)
+      }
       lines.splice(lines.length-2,0,display+' '+ref)
     }
     panel.append(answer)
   }
-  if(brief.notice)panel.append(node('p',brief.notice))
+  if(brief.notice){panel.append(node('p',brief.notice));lines.push(brief.notice,'')}
   if(brief.composing) panel.append(node('p','Ranking passages locally…'))
   if(sources.length){
     const follow=node('form','')
@@ -594,7 +703,7 @@ function renderReport(){
   const exportButton=node('button','Download brief ↓')
   exportButton.disabled=Boolean(brief.composing)
   exportButton.onclick=()=>{
-    const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+' — '+s.url)
+    const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+(s.year?' ('+s.year+')':'')+' — '+s.url)
     const blob=new Blob([[...lines,'## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
     const download=node('a','')
     download.href=URL.createObjectURL(blob)
@@ -636,6 +745,7 @@ async function researchQuestion(question){
     reportStatus=[...new Set([...result.warnings,...sources.flatMap(s=>s.notes||[])])].join(' · ')
     if(sources.length){
       brief={question,intent,sources,findings:analyse(question,sources,intent),turns:[],time:new Date().toLocaleString()}
+      if(intent.current&&!brief.findings.some(f=>f.angle==='Recent paper'))brief.notice='No matching paper excerpt dated within the current or previous two calendar years. Check source dates before relying on these results.'
       void composeAnswer(brief,question)
     }
     else reportStatus||='No matching sources. Try a different topic.'

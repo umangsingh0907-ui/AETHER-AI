@@ -184,16 +184,19 @@ function topicFrom(question){
   return topic||question
 }
 
-async function references(router,provider,topic){
+async function references(router,provider,topic,current=false){
   const papers=provider==='openalex'
   const query=papers?'search works':'page summary'
   const routes=await router.request('search','search',{provider,query},provider)
   const options=findObjects(routes,v=>v.method==='GET' && v.path && (v.routeId||v.route_id))
   const route=options.find(v=>papers?/\/works\/?$/.test(v.path):v.path==='/page/summary/{title}')
   if(!route) throw Error('No matching route')
-  const title=topic.replace(/batteries$/i,'battery').replace(/ /g,'_')
+  const title=topic.replace(/batteries$/i,'battery').replace(/^solid state /i,'Solid-state ').replace(/ /g,'_')
   const args={route_id:route.routeId||route.route_id}
-  if(papers) args.query={search:topic}
+  if(papers){
+    args.query={search:topic}
+    if(current)args.query.filter='from_publication_date:'+(new Date().getFullYear()-2)+'-01-01'
+  }
   else args.path_params={title}
   const data=await router.request('execute','call',args,provider)
   const results=findObjects(data,v=>papers?typeof v.id==='string' && v.id.includes('openalex.org/W') && v.title:v.title && (v.key||v.pageid||v.extract))
@@ -208,14 +211,19 @@ async function references(router,provider,topic){
     const description=papers?abstract.join(' '):String(work.extract||work.excerpt||work.description||'').replace(/<[^>]+>/g,'')
     unique.set(url,{title:work.title,url,source:provider,description,year:work.publication_year})
   }
-  return [...unique.values()].slice(0,5)
+  const items=[...unique.values()]
+  if(current&&papers)items.sort((a,b)=>(b.year||0)-(a.year||0))
+  return items.slice(0,5)
 }
 
 async function research(router,provider,question){
   if(modelReady()&&!worker)warmModel()
   const extra=provider==='exa'?'openalex':'wikipedia'
-  const topic=topicFrom(question)
-  const results=await Promise.allSettled([webSearch(router,provider,question),references(router,extra,topic)])
+  const trade=question.match(/^Benefits and drawbacks of (.+)$/i)
+  const topic=trade?trade[1]:topicFrom(question)
+  const webQuery=trade?(provider==='exa'?'Benefits and advantages of ':'Disadvantages and challenges of ')+topic:question
+  const current=/^Latest research on /i.test(question)
+  const results=await Promise.allSettled([webSearch(router,provider,webQuery),references(router,extra,topic,current)])
   const hits=[]
   const notes=[]
   results.forEach((result,index)=>{
@@ -229,7 +237,9 @@ async function research(router,provider,question){
   if(!hits.length) throw Error('Produck '+notes.join(' / '))
   for(const item of hits) item.notes=notes
   for(const hit of hits){
-    hit.description=hit.description.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')
+    hit.description=hit.description.replace(/<sup[^>]*>[\d,\s–-]+<\/sup>/gi,'')
+      .replace(/<\/?(?:sup|sub|em|strong|i|b|p|br|span)\b[^>]*>/gi,' ')
+      .replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')
       .replace(/^#{1,6} .*$/gm,'').replace(/[#*_]+/g,' ').replace(/\s+/g,' ').trim()
   }
   rememberEvidence(hits)

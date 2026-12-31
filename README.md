@@ -10,7 +10,15 @@ The browser uses a query-weighted TextRank algorithm to select relevant passages
 
 Run `git lfs pull` to fetch the model. Create a Python environment with `python -m venv .venv` and install dependencies with `.venv\Scripts\python.exe -m pip install -r requirements.txt` on Windows or `.venv/bin/python -m pip install -r requirements.txt` on macOS and Linux.
 
-The local FLAN-T5-small checkpoint was previously fine-tuned on 64 English examples. Aether shows linked excerpts first. A learned relevance model then scores up to six candidate passages with the frozen FLAN-T5 encoder. The Python process stays warm for ten idle minutes. Each answer keeps the selected excerpt and its original link together. The source itself may be inaccurate or incomplete.
+After an initial 64 English examples, we fine-tuned all 76,961,152 FLAN-T5-small parameters for three epochs on 244 examples including synthetic variations. The keyword check in `full-training.json` stayed at 9/12 before and after training. Free generation failed all three cases with missing information. Aether shows cited excerpts and uses the encoder and decoder to rank up to six passages instead of displaying unverified rewrites. The Python process stays warm for ten idle minutes. Source material may be inaccurate or incomplete.
+
+To continue training from the installed model, run `python finetune.py --output ../candidate` with the environment activated. The published run started from commit `2c33611`. The command writes a separate checkpoint for review. Refit the ranker after changing the active checkpoint.
+
+## Research question types
+
+Ask for a comparison, pros and cons, an explanation, or recent research on any topic. Common Hinglish phrases such as “kaise kaam karta hai” are recognized. Answers retain the language of their sources. Comparisons require evidence mentioning both subjects. Recent paper labels use the current and preceding two calendar years and link to the paper. Provider coverage varies. Use the follow-up field to explore the same sources or the main search field for a new topic.
+
+Run `node research-checks.mjs` for offline checks of parsing, comparison coverage, missing facts, excerpt offsets and follow-ups.
 
 An explanation request such as “Elaborate solar panel” searches for the underlying topic. If matching passages are available, the report starts with a definition and explains the mechanism before discussing limitations. “Elaborate” or “elborate” alone reuses the previous topic and looks for unused excerpts in this report. Local model scoring uses cached evidence for up to 30 minutes. If no new evidence is available, try a more specific search.
 
