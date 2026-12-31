@@ -117,6 +117,13 @@ nav .active{color:#8d351e}
 .generated p{line-height:1.75}
 .generated a{font:500 13px "Segoe UI",sans-serif;display:inline-block;padding:4px 9px;background:#f6e3d3;border-radius:10px;text-decoration:none}
 .generated a:hover{text-decoration:underline}
+.source-age{display:block;margin:6px 0 14px;color:#735948;font-size:13px}
+.next-questions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.next-questions button{padding:8px 13px;border:1px solid #dec9b7;border-radius:20px;background:#fffaf5;color:#713e2c;font-size:14px}
+.next-questions button:hover{background:#f7e5d8}
+.next-questions small{color:#795d4a}
+.generated summary{cursor:pointer;margin-top:10px}
+@media print{.next-questions{display:none}}
 .brief details{margin:18px 0;color:#6b5345;font-size:14px}
 article a{margin-top:auto}
 #memory{max-width:724px;margin:18px auto 0;font-size:14px;color:#824029}

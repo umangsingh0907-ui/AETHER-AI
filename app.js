@@ -303,9 +303,15 @@ function passageWeight(text){
 function researchIntent(question,previous=''){
   question=question.trim().replace(/^(?:please |can you |could you |mujhe |bhai )+/i,'').replace(/\s+(?:please|in simple terms|in simple words|with sources|with citations)[?.!]*$/i,'')
   const plain=question.trim().replace(/[.?!]+$/,'')
+  if(previous&&/^(?:short(?: (?:me|mein|mae))?|in short|tl;?dr|summari[sz]e(?: it| this)?|summary|short answer|briefly|ek line (?:me|mein))(?: batao| btao)?$/i.test(plain))
+    return {subject:previous,summary:true,continuation:true,query:previous}
+  if(previous&&/^(?:(?:iska|iski|iske|aur|give me the) )?(?:latest|recent|today|aaj|abhi|what['’]s new)(?: ka| ki| ke)?(?: updates?| news| data| info| research)?(?: batao| btao| do| dikhao)?$/i.test(plain)){
+    const today=/today|aaj/i.test(plain)
+    return {subject:previous,current:true,detailed:true,query:(today?'Today: ':'Latest updates on ')+previous}
+  }
   const comparison=plain.match(/^(?:compare\s+|(?:what(?:'s| is) the )?differences? between\s+)(.+?)\s+(?:and|with|vs\.?|versus|to)\s+(.+)$/i)||
     plain.match(/^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i)||plain.match(/^(.+?)\s+aur\s+(.+?)\s+(?:mein|me|mae)\s+(?:kya\s+)?(?:farak|fark|difference)(?: hai[n]?)?$/i)
-  if(comparison){
+  if(comparison&&!/^(latest|recent) (updates? on |research on )?/i.test(plain)){
     const sides=comparison.slice(1).map(x=>x.trim())
     const subject=sides.join(' vs ')
     return {subject,sides,detailed:true,query:subject+' differences'}
@@ -333,7 +339,7 @@ function researchIntent(question,previous=''){
     const subject=question.replace(/[?.!]\s*(?:brief me|give me|include|cite|with)\b.*$/i,'')
       .replace(/^(?:what(?:['’]s| is) new|what are the latest|latest|recent|new)\s+(?:(?:research|developments|papers|advances|findings|updates|news)\s+)?(?:(?:in|on|about|for)\s+)?/i,'')
       .replace(/\s+with (?:papers|sources|citations).*$/i,'').replace(/[?.!]+$/,'').trim()
-    return {subject,current:true,detailed:true,query:('Latest research on '+subject).slice(0,380)}
+    return {subject,current:true,detailed:true,query:((/research|papers|studies/i.test(question)?'Latest research on ':'Latest updates on ')+subject).slice(0,380)}
   }
   const detail=/\b(?:elab+orat\w*|elborat\w*|explain|expand|describe|in detail|details?|tell me more|go deeper|samjha\w*|samjho|batao|btao|aur batao|aur btao|vistaar|विस्तार|समझाओ)\b/i
   const detailed=detail.test(question)||/समझाओ|विस्तार से/.test(question)||/^(more|aur|विस्तार से|समझाओ)[.?! ]*$/i.test(question)
@@ -427,6 +433,8 @@ function outline(ranked){
 function analyse(question,sources,intent=researchIntent(question)){
   const policy=datePolicy(question,intent)
   const topic=terms(intent.subject)
+  const compared=intent.current?intent.subject.split(/\s+vs\.?\s+/i).map(terms):[]
+  const distinctive=compared.length===2?[...compared[0],...compared[1]].filter(t=>compared[0].has(t)!==compared[1].has(t)):[]
   for(const term of ['current','today','now','recent','statistic','latest','trend','abhi'])topic.delete(term)
   if(intent.sides)topic.delete('vs')
   for(const word of ['do','doe','work','explain','tell','me','please','a','an','it','of','in','about','to','i','there','these','they','we','that','their','be','could','would','should'])topic.delete(word)
@@ -439,6 +447,7 @@ function analyse(question,sources,intent=researchIntent(question)){
     const titleMatch=overlap(titleTerms,topic)
     const sentences=text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)
     for(const [position,sentence] of sentences.entries()){
+      if(/\b(search (?:the|this) site|skip to (?:main )?content|toggle navigation|open menu|accept all cookies)\b|\S+@\S+\.\w+/i.test(sentence))continue
       const quote=sentence.trim().replace(/^.*(?:TL;DR:|Key Takeaways:|FAQs >)\s*/i,'')
       if(quote.length<30||quote.length>320||!/[.]$/.test(quote)||/cookie|sign in|subscribe|https?:|copyright|privacy policy|(?:enable|requires?|disable[ds]?) javascript (?:to|for|in)|javascript (?:is disabled|must be enabled)|\.\.\.|[…|]|part \d|abstract:|et al\.|fig\.|references used|download a pdf|^references|^\W*\d+\. |[\[\]{}]/i.test(quote))continue
       if(quote.toLowerCase().startsWith(source.title.toLowerCase()+' ') && quote.length<source.title.length+60)continue
@@ -454,6 +463,7 @@ function analyse(question,sources,intent=researchIntent(question)){
       const freshness=dateWeight(source,quote,policy)
       if(!freshness)continue
       const vector=terms(quote)
+      if(distinctive.length&&!distinctive.some(t=>vector.has(t)))continue
       const relevance=overlap(vector,topic)
       const matches=[...topic].filter(t=>vector.has(t)).length
       const previous=sentences[position-1]||''
@@ -552,7 +562,7 @@ function analyse(question,sources,intent=researchIntent(question)){
         .find(c=>!chosen.some(other=>other.index===c.index||overlap(other.vector,c.vector)>.58))
       if(next)chosen.push({...next,angle})
     }
-    return chosen
+    return chosen.sort((a,b)=>b.freshness-a.freshness)
   }
   const angles=[
     ['Answer',c=>!asksHow],
@@ -600,6 +610,16 @@ function answerLines(pool,intent){
 async function composeAnswer(report,question,isFollowUp=false){
   const previous=report.turns.at(-1)?.subject||report.intent.subject
   const intent=isFollowUp?researchIntent(question,previous):report.intent
+  if(intent.summary){
+    const last=report.turns.at(-1)
+    if(!last?.lines.length){report.notice='No supported answer to shorten yet.';return}
+    const first=last.lines[0]
+    const pair=last.intent.tradeoffs||last.intent.sides&&!/direct comparison/i.test(first.angle)
+    const lines=pair?last.lines.slice(0,2):[first]
+    const point=last.points?.[0]
+    report.turns.push({question,intent,subject:previous,lines:point?[point.line]:lines,short:last.short,points:point?[point]:undefined})
+    return
+  }
   const pool=isFollowUp?analyse(question,report.sources,intent):report.findings
   const seen=new Set(report.turns.flatMap(t=>t.lines.map(l=>l.quote)))
   const fresh=pool.filter(f=>!seen.has(f.quote))
@@ -617,10 +637,11 @@ async function composeAnswer(report,question,isFollowUp=false){
   if(!turn.lines.length){report.notice='No further explanation found in these sources.';return}
   report.turns.push(turn)
   const selected=available.slice(0,6)
-  if(selected.length<2||!selected.every(f=>report.sources[f.index].contextId))return
+  if(!selected.length||!selected.every(f=>report.sources[f.index].contextId))return
   report.composing=true
   try{
-    const request={question:intent.query,ids:selected.map(row=>report.sources[row.index].contextId),
+    const hinglish=/\b(kya|kaise|btao|batao|samjhao|hain|mujhe|isme|aaj|abhi)\b/i.test(question+' '+report.question)
+    const request={question:(hinglish?'Hinglish mein samjhao: ':'')+intent.query,ids:selected.map(row=>report.sources[row.index].contextId),
       ranges:selected.map(f=>[f.start,f.start+f.quote.length])}
     // The local search endpoint accepts 400 characters including the prefix.
     while(JSON.stringify(request).length>390&&selected.length>2){
@@ -630,6 +651,12 @@ async function composeAnswer(report,question,isFollowUp=false){
     }
     if(JSON.stringify(request).length>390)return
     const result=await post('/search',{query:'answer:'+JSON.stringify(request)})
+    const points=result.items?.[0]?.points
+    if(points?.length){
+      turn.points=points.map(p=>({text:p.text,line:selected[p.source-1]}))
+      turn.lines=[...new Map([...turn.points.map(p=>p.line),...turn.lines].map(l=>[l.quote,{quote:l.quote,index:l.index,angle:l.angle}])).values()]
+      return
+    }
     const scores=result.items?.[0]?.scores
     if(!Array.isArray(scores)||scores.length!==selected.length||!scores.every(Number.isFinite))throw Error('Model unavailable')
     const ranked=selected.map((f,i)=>({...f,priority:f.score*(1+scores[i]*2)}))
@@ -639,6 +666,8 @@ async function composeAnswer(report,question,isFollowUp=false){
     if(intent.current)ranked.sort((a,b)=>b.freshness-a.freshness)
     const reranked=intent.overview?outline(ranked):ranked
     turn.lines=answerLines(reranked.length>=turn.lines.length?reranked:available,intent)
+    const short=result.items[0].short
+    if(short&&turn.lines[0].quote.includes(short))turn.short=short
     turn.ranked=true
   }catch{
     report.notice='Showing source excerpts ranked without the local model.'
@@ -908,6 +937,17 @@ function reportTools(report,panel,lines){
   panel.append(area)
 }
 
+function freshnessNote(turn,sources){
+  const dates=turn.lines.map(l=>sources[l.index].published).filter(Boolean).sort()
+  const policy=datePolicy(turn.question,turn.intent||{})
+  if(!dates.length)return 'No exact publication dates available.'
+  const newest=dates.at(-1)
+  const age=(Date.parse(policy.day)-Date.parse(newest))/86400000
+  const missing=turn.lines.length-dates.length
+  return 'Newest dated citation · '+newest+(missing?' · '+missing+' without an exact date':'')+
+    (policy.strict&&age>30?' · Over 30 days old. I can’t confirm the current situation.':'')
+}
+
 function renderReport(){
   const report=el('report')
   report.replaceChildren()
@@ -923,6 +963,11 @@ function renderReport(){
   el('mode').textContent=brief.archived?'Saved snapshot':'Live · Produck'
   const panel=node('section','')
   panel.className='brief'
+  if(brief.previous){
+    const back=node('button','← Previous conversation')
+    back.onclick=()=>{brief=brief.previous;el('query').value=brief.question;reportStatus=brief.warnings||'';render()}
+    panel.append(back)
+  }
   panel.append(node('b','RESEARCH BRIEF'),node('h2',question))
   const providers=[...new Set(sources.flatMap(s=>s.source.split(' + ')))]
   panel.append(node('p',providers.join('  ·  ')+'  ·  '+brief.time))
@@ -932,22 +977,51 @@ function renderReport(){
     const answer=node('div','')
     answer.className='generated'
     if(turnIndex||turn.question!==question)answer.append(node('h3',turn.question))
-    answer.append(node('b',turn.ranked?'Aether answer · AI-ranked excerpts':'Aether answer'))
+    answer.append(node('b',turn.intent.summary?'In short':turn.points?'Aether · GPT with sources':turn.ranked?'Aether · AI-ranked sources':'Aether'))
+    const note=freshnessNote(turn,sources)
+    const stamp=node('small',note)
+    stamp.className='source-age'
+    answer.append(stamp)
+    if(turn.short){
+      const lead=node('p',turn.short+' ')
+      const id=turn.lines[0].index
+      lead.append(citation(sources[id],'['+(id+1)+']'))
+      answer.append(lead)
+    }
     lines.splice(lines.length-2,0,'## '+turn.question)
     if(!turn.lines.length)answer.append(node('p','No supported answer found in these passages.'))
-    for(const {index,quote,angle} of turn.lines){
-      if(angle){answer.append(node('h4',angle));lines.splice(lines.length-2,0,'### '+angle)}
+    lines.splice(lines.length-2,0,note)
+    let evidence=answer
+    if(turn.points?.length){
+      for(const {text,line} of turn.points){
+        const p=node('p',text+' ')
+        const label='['+(line.index+1)+']'
+        p.append(citation(sources[line.index],label))
+        answer.append(p)
+        lines.splice(lines.length-2,0,text+' '+label)
+      }
+      evidence=node('details','')
+      evidence.append(node('summary','Read source passages'))
+      answer.append(evidence)
+    }
+    for(const [position,{index,quote,angle}] of turn.lines.entries()){
+      if(turn.short&&turn.intent.summary){lines.splice(lines.length-2,0,turn.short+' ['+(index+1)+']');break}
+      if(angle&&!turn.intent.summary){evidence.append(node('h4',angle));lines.splice(lines.length-2,0,'### '+angle)}
       const source=sources[index]
       const ref='['+(index+1)+']'
-      const display='“'+quote+'”'
+      const display=quote
       const paragraph=node('p',display+' ')
       paragraph.append(citation(source,ref+' '+new URL(source.url).hostname+' · '+sourceDate(source)))
-      answer.append(paragraph)
+      if(position===0&&turn.short){
+        const proof=node('details','')
+        proof.append(node('summary','See original passage'),paragraph)
+        answer.append(proof)
+      }else evidence.append(paragraph)
       if(source.source.includes('openalex')){
         const paper=node('p','')
         paper.className='paper-link'
         paper.append(citation(source,source.title+(source.year?' ('+source.year+')':'')+' ↗'))
-        answer.append(paper)
+        evidence.append(paper)
       }
       lines.splice(lines.length-2,0,display+' '+ref)
     }
@@ -962,7 +1036,7 @@ function renderReport(){
     panel.append(answer)
   }
   if(brief.notice){panel.append(node('p',brief.notice));lines.push(brief.notice,'')}
-  if(brief.composing) panel.append(node('p','Ranking passages locally…'))
+  if(brief.composing) panel.append(node('p','Preparing your answer from these sources…'))
   if(sources.length){
     const follow=node('form','')
     follow.className='follow'
@@ -980,6 +1054,12 @@ function renderReport(){
       event.preventDefault()
       if(!field.value.trim()||brief.composing)return
       brief.notice=''
+      const next=researchIntent(field.value,brief.turns.at(-1)?.subject||brief.intent.subject)
+      if(next.current||/\b(today|aaj|right now|abhi)\b/i.test(field.value)){
+        if(!confirm('Search Produck for fresh sources on “'+next.subject+'”? This uses credits and opens a new report.'))return
+        void researchQuestion(field.value.trim())
+        return
+      }
       brief.draft=''
       void composeAnswer(brief,field.value.trim(),true)
       render()
@@ -987,6 +1067,18 @@ function renderReport(){
       else [...el('report').querySelectorAll('.generated')].at(-1)?.scrollIntoView({block:'nearest'})
     }
     panel.append(follow)
+    const actions=node('div','')
+    actions.className='next-questions'
+    for(const [title,prompt] of [['In short','In short'],['Explain further','Elaborate'],['Latest updates ↗','Latest updates']]){
+      const button=node('button',title)
+      button.type='button'
+      button.disabled=!!brief.composing||(!brief.turns.length&&prompt!=='Latest updates')
+      button.title=prompt==='Latest updates'?'New Produck search · uses credits':'Uses this report only'
+      button.onclick=()=>{field.value=prompt;follow.requestSubmit()}
+      actions.append(button)
+    }
+    actions.append(node('small','↗ New search uses Produck credits'))
+    panel.append(actions)
   }
   reportTools(brief,panel,lines)
   const training=node('p',trainingSummary())
@@ -1061,6 +1153,7 @@ async function researchQuestion(question){
   const number=++searchNumber
   loading=true
   el('go').disabled=true
+  const previousReport=brief
   brief=null
   reportStatus='Finding web articles, papers and background via Produck…'
   render()
@@ -1070,15 +1163,19 @@ async function researchQuestion(question){
     const sources=result.items.filter(s=>URL.canParse(s.url)&&/^https?:\/\//i.test(s.url))
     reportStatus=[...new Set([...result.warnings,...sources.flatMap(s=>s.notes||[])])].join(' · ')
     if(sources.length){
+      const update=intent.current&&previousReport&&intent.subject===(previousReport.turns.at(-1)?.subject||previousReport.intent.subject)
+      if(update)
+        question=(/today|aaj/i.test(question)?'Today: ':'Latest updates on ')+intent.subject
       brief={question,intent,sources,findings:analyse(question,sources,intent),turns:[],time:new Date().toLocaleString()}
-      if(intent.current&&!brief.findings.some(f=>f.angle==='Recent paper'))brief.notice='No matching recent paper excerpt was available. Check source dates before relying on these results.'
+      if(update){brief.previous=previousReport.previous||previousReport;el('query').value=question}
       void composeAnswer(brief,question)
     }
-    else reportStatus||='No matching sources. Try a different topic.'
+    else {brief=previousReport;reportStatus||='No matching sources. Try a different topic.'}
   }catch(error){
     if(number===searchNumber)reportStatus=/504|503|502|could not reach|timed out/i.test(error.message)?'Produck is temporarily unavailable. Your question is still here. Press Search to try again.':error.message
   }finally{
     if(number===searchNumber){
+      if(!brief)brief=previousReport
       loading=false
       el('go').disabled=false
       render()

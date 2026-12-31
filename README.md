@@ -67,3 +67,9 @@ The server checks for the hosted MCP router's search and execute tools. It attem
 For temporary gateway errors or timeouts, Aether retries the MCP handshake once. If setup is still unavailable it checks Produck REST discovery. A failed read-only tool request can fall back to the equivalent REST call. Authorization errors are surfaced directly. Results show which paths used fallback. If both routes fail, the search may still be unavailable. Run `node research-checks.mjs` to simulate these failures offline.
 
 The **Solid-state batteries** query has been tested with live results from all four research providers. Availability and rankings may vary.
+
+### Chat and fresh reports
+
+"In short" reuses the current answer. "Latest updates" asks before starting a new Produck search. Exact dates are publication dates, not event dates. Some providers may return no dated evidence.
+
+The default model runs locally. Optional GPT synthesis requires setting both OPENAI_API_KEY and AETHER_GPT_MODEL on the server, using a Chat Completions model with JSON mode. Keep credentials out of the repository. Enabling this sends questions and selected public excerpts to OpenAI, billed separately from Produck. Disclose this to users before deploying. Limit spending at the provider. The app filters invalid citation numbers and unsupported numbers, but cannot guarantee factual accuracy. Failed requests fall back to local ranking or linked passages.

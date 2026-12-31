@@ -124,4 +124,12 @@ if __name__ == "__main__":
         for line in sys.stdin.buffer:
             data = json.loads(line.decode("utf-8"))
             values = grounded_scores(model, tokenizer, data["question"], data["passages"])
-            print(json.dumps(values, allow_nan=False), flush=True)
+            result = {"scores": values}
+            # Keep both halves of comparisons and trade-offs together.
+            question = data["question"]
+            if question.lower().startswith(("who ", "when ", "where ", "how many ", "how much ", "what year ")):
+                passage = data["passages"][values.index(max(values))]
+                short = answer(model, tokenizer, question, passage)
+                if 2 <= len(short) < min(120, len(passage)) and short in passage:
+                    result["short"] = short
+            print(json.dumps(result, allow_nan=False), flush=True)

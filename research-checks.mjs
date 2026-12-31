@@ -134,3 +134,26 @@ try{
   assert.equal(responses.length,0)
   console.log('Explanation, comparison, 504, timeout, REST fallback and auth checks passed.')
 }finally{globalThis.fetch=original}
+
+const followLatest=researchIntent('iska latest batao','solar energy')
+assert.equal(followLatest.subject,'solar energy')
+assert.equal(followLatest.current,true)
+assert.equal(researchIntent('Latest updates on solar energy vs wind energy').current,true)
+assert.equal(analyse('Latest updates on solar energy vs wind energy',[
+  hit('Search the site info@example.org Wind and solar energy production increased by 12 percent.','Navigation',fresh),
+  hit('The energy requirements of new buildings have increased in several regions.','Unrelated',fresh)
+]).length,0)
+const conversation={question:'Solar energy',intent:{subject:'solar energy'},turns:[{
+  subject:'solar energy',intent:{},lines:[{quote:'First.',index:0},{quote:'Second.',index:1}]
+}]}
+await composeAnswer(conversation,'short mein batao',true)
+assert.equal(conversation.turns.at(-1).lines.length,1)
+assert.equal(conversation.turns.at(-1).lines[0].quote,'First.')
+const {synthesize}=await import('./produck.mjs')
+try{
+  globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({points:[
+    {text:'There are 12 routes.',source:1},{text:'There are 120 routes.',source:1},{text:'Bad link.',source:3}
+  ]})}}]})})
+  assert.deepEqual(await synthesize('How many routes?',['The city has 12 routes.'],['2026-01-02']),[{text:'There are 12 routes.',source:1}])
+}finally{globalThis.fetch=original}
+console.log('Context, summaries and simulated GPT citations passed.')
