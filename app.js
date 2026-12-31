@@ -363,7 +363,7 @@ function sectionFor(quote,topic){
   if(/\b(when|as soon as|works? by|through|by \w+ing)\b/i.test(quote)&&/\b(absorb\w*|convert\w*|release\w*|move\w*|transfer\w*|produc\w*|generat\w*|conduct\w*|flow\w*|caus\w*)\b/i.test(quote))return 'How it works'
   if(/\b(consists? of|components?|made (?:up )?of|composed of|types of|contains?|comprised of|made from)\b/i.test(quote))return 'Key features'
   if(/\d/.test(quote)&&!/\b(because|causes?|by \w+ing)\b/i.test(quote))return 'Further context'
-  if(/\b(works? by|when|through|because|converts?|turns?|absorbs?|generates?|produces?|creates?|causes?|enables?|transforms?|moves?|releases?|allows?|by \w+ing|process)\b/i.test(quote))return 'How it works'
+  if(/\b(works? by|because|convert(?:s|ed|ing)?|turns?|absorbs?|generates?|produces?|creates?|causes?|enables?|transforms?|moves?|releases?|allows?|by \w+ing|process by which)\b/i.test(quote))return 'How it works'
   return 'Further context'
 }
 
@@ -372,7 +372,7 @@ function outline(ranked){
   for(const angle of ['Overview','How it works','Key features','Uses and examples','Further context','Limitations']){
     if(angle==='Limitations'&&chosen.length<2)continue
     const options=ranked.filter(c=>c.angle===angle&&!chosen.some(other=>overlap(other.vector,c.vector)>.54))
-    const next=options.find(c=>!chosen.some(other=>other.index===c.index))||options[0]
+    const next=options.find(c=>!chosen.some(other=>other.index===c.index)&&c.score>=options[0].score*.75)||options[0]
     if(next)chosen.push(next)
   }
   for(const c of ranked){
@@ -402,6 +402,7 @@ function analyse(question,sources,intent=researchIntent(question)){
       if(intent.overview&&/^(?:this|it|they|these|those|we|our|you|its|their|such|and|but|also|therefore|in this)\b|\b(?:our company|our team|contact us|shop now|buy now|learn more|in this article|read more|we offer|we provide)\b/i.test(quote))continue
       if(!intent.focus&&!intent.overview&&!intent.sides&&!intent.tradeoffs&&!intent.current&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduces?|improves?|increases?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
       if(/^(?:read more|learn more|click|contact us|buy now|find out|you can|your |our (?:team|company)|in this (?:article|guide)|we will|in conclusion|explore the|discover the)|\b(?:free trial|sign up now|read the full|click here|table of contents)\b/i.test(quote))continue
+      if(intent.sides&&/\b(inquiries|asked us|this comparison|in this article|we compare|definitive answer|this guide|find out|will compare|look at|let.s compare|to compare|we explore|debate over|question of|which is better|deciding between)\b/i.test(quote))continue
       if((intent.sides||intent.tradeoffs||intent.focus)&&/\b(you|your|our|we|this (?:book|course|article|paper|study)|aims?|examines?|explores?|discusses?|investigates?|highlights?|compares?|introduction to|prerequisite|in this guide|learn how|knowledge of|benefits? (?:and|&) drawbacks?|advantages? (?:and|&) disadvantages?|pros and cons)\b/i.test(quote))continue
       if(/^(how many|how much|what (?:is |was )?the (?:price|cost|number))\b/i.test(question)&&!/\d|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|million|billion)\b/i.test(quote))continue
       if(/^(how much (?:does|did).+cost|what (?:is |was )?the (?:price|cost|rental fee))\b/i.test(question)&&!/[₹£$€]|\b(price|costs?|fee|dollars?|rupees?|usd|inr)\b/i.test(quote))continue
@@ -434,7 +435,11 @@ function analyse(question,sources,intent=researchIntent(question)){
     const substance=intent.overview&&c.angle!=='Overview'?Math.min(1,c.quote.length/85):1
     const mechanism=c.angle==='How it works'&&/\b(when|by \w+ing|because|through)\b/i.test(c.quote)?1.8:1
     const freshness=intent.current&&source.year?1/(1+Math.max(0,new Date().getFullYear()-source.year)*.4):1
-    const score=freshness*mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
+    const definition=intent.overview&&c.angle==='Overview'
+    const direct=definition&&/\b(is (?:a|an|the)|is defined as|refers to (?:a|an|the)|are (?:a|an|the))\b/i.test(c.quote)
+    const process=/\b(by which|in which|conver\w*|transform\w*|absorb\w*|generate\w*|produc\w*|releas\w*|turns? .+ into|uses? .+ to|works? by)\b/i.test(c.quote)
+    const clarity=(direct?3:1)*(process&&(intent.overview||asksHow)?2:1)
+    const score=clarity*freshness*mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
     return {...c,id,features,vote,score}
   }).filter(c=>c.vote!==0).sort((a,b)=>(b.vote||0)-(a.vote||0)||b.score-a.score)
   if(intent.overview)return outline(ranked)
@@ -460,12 +465,13 @@ function analyse(question,sources,intent=researchIntent(question)){
         Number(/\b(while|unlike|whereas|in contrast|both)\b/i.test(c.quote))-Number(/\b(another note|rather|not the case|recommended|learning|learn|tutorial)\b/i.test(c.quote))*3
       ranked.sort((a,b)=>quality(b)-quality(a))
     }
-    const direct=sides&&ranked.some(c=>mentions(c,0)&&mentions(c,1))
+    const compares=c=>mentions(c,0)&&mentions(c,1)&&/\b(while|whereas|unlike|compared|both|than|differ\w*|but|more|less|instead|contrast|higher|lower|faster|slower|however|similar\w*|uses?|requires?|produces?|generates?|advantages?|cheaper|costlier)\b/i.test(c.quote)
+    const direct=sides&&ranked.some(compares)
     const angles=sides?[
-      ['Direct comparison',c=>mentions(c,0)&&mentions(c,1)],
+      ['Direct comparison',compares],
       [intent.sides[0],c=>!direct&&mentions(c,0)&&!mentions(c,1)],
       [intent.sides[1],c=>!direct&&mentions(c,1)&&!mentions(c,0)],
-      ['Further comparison',c=>mentions(c,0)&&mentions(c,1)]
+      ['Further comparison',compares]
     ]:[
       ['Benefits',benefits],
       ['Drawbacks',drawbacks],
@@ -534,7 +540,7 @@ function answerLines(pool,intent){
     chosen.push(item)
   }
   for(const item of pool)if(!chosen.includes(item)&&item.angle!=='Limitations')chosen.push(item)
-  return chosen.slice(0,intent.detailed?4:2).map(f=>({index:f.index,quote:f.quote,angle:intent.overview||intent.current||intent.sides||intent.tradeoffs?f.angle:''}))
+  return chosen.slice(0,intent.detailed?4:intent.overview?3:2).map(f=>({index:f.index,quote:f.quote,angle:intent.overview||intent.current||intent.sides||intent.tradeoffs?f.angle:''}))
 }
 
 async function composeAnswer(report,question,isFollowUp=false){
@@ -750,7 +756,7 @@ async function researchQuestion(question){
     }
     else reportStatus||='No matching sources. Try a different topic.'
   }catch(error){
-    if(number===searchNumber)reportStatus=error.message
+    if(number===searchNumber)reportStatus=/504|503|502|could not reach|timed out/i.test(error.message)?'Produck is temporarily unavailable. Your question is still here. Press Search to try again.':error.message
   }finally{
     if(number===searchNumber){
       loading=false

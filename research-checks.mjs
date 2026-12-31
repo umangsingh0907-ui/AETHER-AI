@@ -51,3 +51,44 @@ await composeAnswer(report,'elborate',true)
 assert.equal(report.turns.length,1)
 assert.match(report.notice,/No new/)
 console.log('Question parsing, comparison coverage, trade-offs, missing facts, citations and follow-up checks passed.')
+
+const overview=analyse('Photosynthesis kya hota hai?',[
+  hit('Photosynthesis is the process by which plants convert light into chemical energy.','Plants'),
+  hit('Photosynthesis sustains life through its important role in food chains.','Context')
+])
+assert.equal(overview[0].index,0)
+assert.ok(!overview.some(f=>f.index===1&&f.angle==='How it works'))
+const energy=analyse('Compare solar energy and wind energy',[
+  hit('We received inquiries about solar energy and wind energy for homes.','Requests'),
+  hit('Solar energy uses sunlight whereas wind energy uses moving air.','Energy')
+])
+assert.equal(energy.length,1)
+assert.equal(energy[0].index,1)
+
+const {Router}=await import('./produck.mjs')
+const original=globalThis.fetch
+const responses=[]
+globalThis.fetch=async url=>{
+  const response=responses.shift()
+  assert.ok(response,'Unexpected retry')
+  assert.ok(url.endsWith(response.path))
+  if(response.error)throw response.error
+  return Response.json(response.data||{},{status:response.status||200})
+}
+try{
+  const router=new Router('offline-test')
+  responses.push({path:'/mcp',status:504},{path:'/mcp',status:504},{path:'/search'},{path:'/call',data:{ok:true}})
+  await router.init()
+  assert.equal(router.restOnly,true)
+  assert.ok((await router.request('execute','call',{},'exa')).ok)
+  const live=new Router('offline-test')
+  live.descriptions={search:'search'}
+  for(const failure of [{status:504},{error:new DOMException('timeout','TimeoutError')}]){
+    responses.push({path:'/mcp',...failure},{path:'/search',data:{ok:true}})
+    assert.ok((await live.request('search','search',{},'tavily')).ok)
+  }
+  responses.push({path:'/mcp',status:401})
+  await assert.rejects(live.init(),/Check your Produck key/)
+  assert.equal(responses.length,0)
+  console.log('Explanation, comparison, 504, timeout, REST fallback and auth checks passed.')
+}finally{globalThis.fetch=original}

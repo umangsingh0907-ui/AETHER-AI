@@ -76,6 +76,11 @@ async function answerFromSources(query){
   return [{url:'local-answer',source:'Aether',scores:await task}]
 }
 
+function transient(error){
+  return error.name==='TimeoutError'||/^Router returned HTTP (502|503|504)$/.test(error.message)||
+    /^(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/.test(error.cause?.code||'')
+}
+
 export class Router {
   constructor(key) {
     this.key = key
@@ -89,11 +94,10 @@ export class Router {
     if (this.version) headers['MCP-Protocol-Version'] = this.version
     const body = {jsonrpc:'2.0',method,params}
     if (!method.startsWith('notifications/')) body.id = ++this.id
-    for (let attempt=0; attempt<2; attempt++) {
+    {
       const response = await fetch('https://agentic.tryproduck.com/mcp',{
         method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(20000),redirect:'error'
       })
-      if ([502,503,504].includes(response.status) && !attempt && method !== 'tools/call') continue
       if (!response.ok) throw Error([401,403].includes(response.status)?'Check your Produck key.':'Router returned HTTP '+response.status)
       this.session = response.headers.get('mcp-session-id') || this.session
       if (!body.id) return
@@ -107,6 +111,26 @@ export class Router {
   }
 
   async init() {
+    try{
+      return await this.handshake()
+    }catch(error){
+      if(!transient(error))throw error
+      this.session=undefined
+      this.version=undefined
+      await new Promise(resolve=>setTimeout(resolve,350))
+      try{
+        return await this.handshake()
+      }catch(retry){
+        if(!transient(retry))throw retry
+        // Confirm the same Produck credentials before reporting a connection.
+        await this.rest('search',{provider:'exa',query:'web search'})
+        this.restOnly=true
+        this.fallbacks.add('router setup')
+      }
+    }
+  }
+
+  async handshake() {
     const info = await this.rpc('initialize',{protocolVersion:'2025-03-26',clientInfo:{name:'aether',version:'0.1.0'},capabilities:{}})
     this.version = info.protocolVersion
     await this.rpc('notifications/initialized',{})
@@ -125,6 +149,7 @@ export class Router {
   }
 
   async request(name,helper,args,provider){
+    if(this.restOnly)return this.rest(helper,args)
     const description = this.descriptions[name]
     const namespace = description.match(new RegExp('\\b(produck|api|router|sdk)\\.'+helper+'\\s*\\('))?.[1]
     const target = namespace ? namespace+'.'+helper : helper
@@ -132,7 +157,9 @@ export class Router {
     try {
       return await this.tool(name,code)
     } catch(error) {
-      if(!error.message.endsWith('rejected the request')) throw error
+      // Only replay the read-only searches and lookups used by this app.
+      const readOnly=['exa','tavily','openalex','wikipedia'].includes(provider)&&['search','call'].includes(helper)
+      if(!readOnly||(!transient(error)&&!error.message.endsWith('rejected the request')))throw error
       this.fallbacks.add(provider+' '+name)
       return this.rest(helper,args)
     }
@@ -221,7 +248,9 @@ async function research(router,provider,question){
   const extra=provider==='exa'?'openalex':'wikipedia'
   const trade=question.match(/^Benefits and drawbacks of (.+)$/i)
   const topic=trade?trade[1]:topicFrom(question)
-  const webQuery=trade?(provider==='exa'?'Benefits and advantages of ':'Disadvantages and challenges of ')+topic:question
+  const overview=/^What is .+ and how does it work\?$/i.test(question)
+  let webQuery=trade?(provider==='exa'?'Benefits and advantages of ':'Disadvantages and challenges of ')+topic:question
+  if(overview&&provider==='tavily')webQuery=topic+' definition and how it works step by step'
   const current=/^Latest research on /i.test(question)
   const results=await Promise.allSettled([webSearch(router,provider,webQuery),references(router,extra,topic,current)])
   const hits=[]

@@ -46,6 +46,6 @@ Choose **Connect Produck** and enter a [Produck API key](https://agentic.tryprod
 
 The server checks for the hosted MCP router's search and execute tools. It attempts to discover search routes for Exa and Tavily, run both searches and merge results by URL. Provider access may require separate credentials. Live searches send the query to external services.
 
-If the router rejects a tool request, Aether can retry through Produck REST and shows which steps used that fallback. A provider failure still allows the other provider's results to appear.
+For temporary gateway errors or timeouts, Aether retries the MCP handshake once. If setup is still unavailable it checks Produck REST discovery. A failed read-only tool request can fall back to the equivalent REST call. Authorization errors are surfaced directly. Results show which paths used fallback. If both routes fail, the search may still be unavailable. Run `node research-checks.mjs` to simulate these failures offline.
 
 The **Solid-state batteries** query has been tested with live results from all four research providers. Availability and rankings may vary.
