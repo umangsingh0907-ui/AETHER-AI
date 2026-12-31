@@ -16,7 +16,9 @@ To continue training from the installed model, run `python finetune.py --output 
 
 ## Research question types
 
-Ask for a comparison, pros and cons, an explanation, or recent research on any topic. Common Hinglish phrases such as “kaise kaam karta hai” are recognized. Answers retain the language of their sources. Comparisons require evidence mentioning both subjects. Recent paper labels use the current and preceding two calendar years and link to the paper. Provider coverage varies. Use the follow-up field to explore the same sources or the main search field for a new topic.
+Ask for a comparison, pros and cons, an explanation, or recent research on any topic. Common Hinglish phrases such as “kaise kaam karta hai” are recognized. Answers retain the language of their sources. Comparisons require evidence mentioning both subjects. Use the follow-up field to explore the same sources or the main search field for a new topic.
+
+Aether displays publication dates when supplied by the provider. For current questions it requires publication within the past 365 days, or the current year when only a year is known. For today's questions it requires today's publication date in UTC. It also screens for stale years in statistics, even on newly published pages. Explicit historical years are handled separately. Undated explanatory background can still appear on general topics. These checks are heuristic and cannot establish that a result is the latest available worldwide. The source list includes retrieved material beyond the excerpts selected for the answer.
 
 Run `node research-checks.mjs` for offline checks of parsing, comparison coverage, missing facts, excerpt offsets and follow-ups.
 

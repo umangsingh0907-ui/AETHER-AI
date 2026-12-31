@@ -65,6 +65,32 @@ const energy=analyse('Compare solar energy and wind energy',[
 assert.equal(energy.length,1)
 assert.equal(energy[0].index,1)
 
+// Dates in a passage refer to the observation, not necessarily the publication.
+const day=new Date().toISOString().slice(0,10)
+const year=Number(day.slice(0,4))
+const fresh={year,published:day}
+const datedSources=[
+  hit('Train ridership increased by 23 percent during 2019.','Archive',fresh),
+  hit('Train ridership increased by 5 percent after the timetable change.','Transport',fresh),
+  hit('Train ridership increased by 45 percent during construction.','Undated'),
+  hit('Train ridership increased by 7 percent in the capital.','Future',{year:year+1}),
+  hit('Train ridership increased by 9 percent after the price cut.','Older',{year:year-4})
+]
+const latest=analyse('Latest research on train ridership',datedSources)
+assert.equal(latest.length,1)
+assert.equal(latest[0].index,1)
+assert.equal(analyse('Train ridership in 2019',datedSources)[0].index,0)
+assert.equal(analyse('Train ridership today',[datedSources[2]]).length,0)
+assert.equal(analyse('Compare trains and buses',[
+  hit('In 2019 trains were 15 percent faster than buses.','Old figures',fresh)
+]).length,0)
+const process=analyse('Explain condensation',[
+  hit('Condensation is a change of state in water vapor. Water vapor releases heat as it turns into liquid droplets. Both these molecules are important components of condensation.','Condensation')
+])
+assert.ok(process.some(c=>c.angle==='How it works'))
+assert.ok(!process.some(c=>c.quote.startsWith('Both these')))
+console.log('Freshness, historical requests, contextual explanations and stale comparisons passed.')
+
 const {Router}=await import('./produck.mjs')
 const original=globalThis.fetch
 const responses=[]

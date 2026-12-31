@@ -211,6 +211,18 @@ function topicFrom(question){
   return topic||question
 }
 
+// Dates come from provider metadata, never the retrieval time.
+function publication(item){
+  const raw=item.publishedDate||item.published_date||item.publication_date||item.datePublished
+  const year=Number(item.publication_year)
+  if(raw){
+    const date=new Date(raw)
+    if(Number.isFinite(date.getTime())&&date.getTime()<=Date.now()&&date.getUTCFullYear()>1000)
+      return {published:date.toISOString().slice(0,10),year:date.getUTCFullYear()}
+  }
+  return Number.isInteger(year)&&year>1000&&year<=new Date().getFullYear()?{year}:{}
+}
+
 async function references(router,provider,topic,current=false){
   const papers=provider==='openalex'
   const query=papers?'search works':'page summary'
@@ -236,10 +248,10 @@ async function references(router,provider,topic,current=false){
       for(const position of positions) if(position>=0 && position<500) abstract[position]=word
     }
     const description=papers?abstract.join(' '):String(work.extract||work.excerpt||work.description||'').replace(/<[^>]+>/g,'')
-    unique.set(url,{title:work.title,url,source:provider,description,year:work.publication_year})
+    unique.set(url,{title:work.title,url,source:provider,description,...publication(work)})
   }
   const items=[...unique.values()]
-  if(current&&papers)items.sort((a,b)=>(b.year||0)-(a.year||0))
+  if(papers)items.sort((a,b)=>(b.year||0)-(a.year||0)||String(b.published||'').localeCompare(a.published||''))
   return items.slice(0,5)
 }
 
@@ -251,7 +263,9 @@ async function research(router,provider,question){
   const overview=/^What is .+ and how does it work\?$/i.test(question)
   let webQuery=trade?(provider==='exa'?'Benefits and advantages of ':'Disadvantages and challenges of ')+topic:question
   if(overview&&provider==='tavily')webQuery=topic+' definition and how it works step by step'
-  const current=/^Latest research on /i.test(question)
+  const current=!/\b(?:19|20)\d{2}\b/.test(question)&&/\b(latest|recent|current|today|now|statistics|prices?|rankings?|market share|population|trends?)\b/i.test(question)
+  if(current)webQuery+=' '+new Date().getFullYear()
+  if(/ differences$/i.test(question)&&provider==='tavily')webQuery+=' practical uses advantages and limitations'
   const results=await Promise.allSettled([webSearch(router,provider,webQuery),references(router,extra,topic,current)])
   const hits=[]
   const notes=[]
@@ -306,7 +320,7 @@ async function webSearch(router,provider,query){
   for(const [link,expiry] of recentLinks) if(expiry<Date.now()) recentLinks.delete(link)
   return [...unique.values()].slice(0,6).map(hit=>{
     recentLinks.set(hit.url,Date.now()+30*60*1000)
-    return {title:hit.title,url:hit.url,description:String(hit.text||hit.content||'').slice(0,2500),source:provider}
+    return {title:hit.title,url:hit.url,description:String(hit.text||hit.content||'').slice(0,2500),source:provider,...publication(hit)}
   })
 }
 

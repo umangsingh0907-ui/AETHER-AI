@@ -354,6 +354,46 @@ function researchIntent(question,previous=''){
   return {subject,detailed,overview,continuation,query:query.slice(0,380)}
 }
 
+function datePolicy(question,intent){
+  const now=new Date()
+  const year=now.getFullYear()
+  const requested=question.match(/\b(?:19|20)\d{2}\b/g)||[]
+  const dated=!!requested.length
+  const today=/\b(today|right now|aaj|live)\b/i.test(question)
+  const strict=!dated&&(intent.current||today||/\b(current(?:ly)?|latest|recent|this year|now|prices?|rankings?|market share|population|trends?|statistics|abhi|filhaal)\b/i.test(question+' '+intent.subject))
+  return {strict,dated,requested,year,today,day:now.toISOString().slice(0,10),cutoff:new Date(now-365*86400000).toISOString().slice(0,10)}
+}
+
+// A publication date and the period described in a statistic can differ.
+function dateWeight(source,quote,policy){
+  const {strict,dated,requested,year,today,day,cutoff}=policy
+  const years=quote.match(/\b(?:19|20)\d{2}\b/g)||[]
+  const metric=/\d[\d.,]*\s*(?:%|percent|million|billion|trillion|USD|INR|rupees?|dollars?|GW|MW|kWh|tonnes?)|[$₹€£]\s*\d|\b(market share|as of|ranked|statistics|increased by|decreased by|currently)\b/i.test(quote)
+  if(dated){
+    if(years.length&&!years.some(y=>requested.includes(y)))return 0
+    return years.length?2:requested.includes(String(source.year))?1.3:metric?0:1
+  }
+  if(source.published>day||source.year>year)return 0
+  const newest=Math.max(0,...years.map(Number))
+  const recent=source.published?source.published>=cutoff:source.year===year
+  if(strict||metric){
+    if(today&&source.published!==day)return 0
+    if(years.length&&(newest<year-1||newest>year))return 0
+    if(!recent&&!(metric&&!strict&&newest===year&&!source.year))return 0
+  }
+  if(!source.year)return .85
+  if(recent)return source.published?1.5+(Date.parse(source.published)-Date.parse(cutoff))/31536000000:1.4
+  return Math.max(.35,1/(1+.25*(year-source.year)))
+}
+
+function sourceDate(source){
+  return source.published||source.year||'date unavailable'
+}
+
+function processEvidence(text){
+  return /\b(convert\w*|transform\w*|absorb\w*|generat\w*|releas\w*|produc\w*|transfer\w*|combine\w*|react\w*|turns? .+ into|uses? .+ to|works? by|breaks? down|splits?|flows?|triggers?|pushes?)\b/i.test(text)
+}
+
 function sectionFor(quote,topic){
   const words=[...terms(quote.slice(0,85))]
   const early=words.slice(0,7).some(word=>topic.has(word))
@@ -384,7 +424,9 @@ function outline(ranked){
 
 // Query-biased TextRank selects representative excerpts from different sources.
 function analyse(question,sources,intent=researchIntent(question)){
+  const policy=datePolicy(question,intent)
   const topic=terms(intent.subject)
+  for(const term of ['current','today','now','recent','statistic','latest','trend','abhi'])topic.delete(term)
   if(intent.sides)topic.delete('vs')
   for(const word of ['do','doe','work','explain','tell','me','please','a','an','it','of','in','about','to','i','there','these','they','we','that','their','be','could','would','should'])topic.delete(word)
   const asksHow=intent.mechanism||(!intent.overview&&/^\s*(how|why)\b/i.test(intent.subject))
@@ -394,27 +436,34 @@ function analyse(question,sources,intent=researchIntent(question)){
     const text=source.description
     const titleTerms=terms(source.title)
     const titleMatch=overlap(titleTerms,topic)
-    for(const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)){
+    const sentences=text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)
+    for(const [position,sentence] of sentences.entries()){
       const quote=sentence.trim().replace(/^.*(?:TL;DR:|Key Takeaways:|FAQs >)\s*/i,'')
       if(quote.length<30||quote.length>320||!/[.]$/.test(quote)||/cookie|sign in|subscribe|https?:|copyright|privacy policy|(?:enable|requires?|disable[ds]?) javascript (?:to|for|in)|javascript (?:is disabled|must be enabled)|\.\.\.|[…|]|part \d|abstract:|et al\.|fig\.|references used|download a pdf|^references|^\W*\d+\. |[\[\]{}]/i.test(quote))continue
       if(quote.toLowerCase().startsWith(source.title.toLowerCase()+' ') && quote.length<source.title.length+60)continue
       if(asksHow && (/market|statistics show|sales|study was conducted|case study|in this work|this (work|paper|study)|figures? show/i.test(quote)||explanationFit(source)<.2))continue
       if(intent.overview&&/^(?:this|it|they|these|those|we|our|you|its|their|such|and|but|also|therefore|in this)\b|\b(?:our company|our team|contact us|shop now|buy now|learn more|in this article|read more|we offer|we provide)\b/i.test(quote))continue
-      if(!intent.focus&&!intent.overview&&!intent.sides&&!intent.tradeoffs&&!intent.current&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduces?|improves?|increases?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
+      if(!intent.focus&&!intent.overview&&!intent.sides&&!intent.tradeoffs&&!intent.current&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduce[sd]?|improve[sd]?|increase[sd]?|decrease[sd]?|rose|fell|reached|grew|dropped|declined|totalled|totaled|costs?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
       if(/^(?:read more|learn more|click|contact us|buy now|find out|you can|your |our (?:team|company)|in this (?:article|guide)|we will|in conclusion|explore the|discover the)|\b(?:free trial|sign up now|read the full|click here|table of contents)\b/i.test(quote))continue
       if(intent.sides&&/\b(inquiries|asked us|this comparison|in this article|we compare|definitive answer|this guide|find out|will compare|look at|let.s compare|to compare|we explore|debate over|question of|which is better|deciding between)\b/i.test(quote))continue
       if((intent.sides||intent.tradeoffs||intent.focus)&&/\b(you|your|our|we|this (?:book|course|article|paper|study)|aims?|examines?|explores?|discusses?|investigates?|highlights?|compares?|introduction to|prerequisite|in this guide|learn how|knowledge of|benefits? (?:and|&) drawbacks?|advantages? (?:and|&) disadvantages?|pros and cons)\b/i.test(quote))continue
       if(/^(how many|how much|what (?:is |was )?the (?:price|cost|number))\b/i.test(question)&&!/\d|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|million|billion)\b/i.test(quote))continue
       if(/^(how much (?:does|did).+cost|what (?:is |was )?the (?:price|cost|rental fee))\b/i.test(question)&&!/[₹£$€]|\b(price|costs?|fee|dollars?|rupees?|usd|inr)\b/i.test(quote))continue
+      if(/^(?:(?:both|all|each of|one of) )?(?:these|those|this|such|their|its|it|they|the latter|the former|the above|as mentioned|in turn|as a result|in addition)\b/i.test(quote))continue
+      const freshness=dateWeight(source,quote,policy)
+      if(!freshness)continue
       const vector=terms(quote)
       const relevance=overlap(vector,topic)
       const matches=[...topic].filter(t=>vector.has(t)).length
-      if(!matches || (!intent.sides&&matches<Math.min(2,topic.size) && titleMatch<.2))continue
+      const previous=sentences[position-1]||''
+      const linked=(intent.overview||intent.mechanism)&&!matches&&titleMatch>.22&&processEvidence(quote)&&
+        overlap(terms(previous),topic)>.1&&overlap(vector,terms(previous))>.12
+      if(!linked&&(!matches||(!intent.sides&&matches<Math.min(2,topic.size)&&titleMatch<.2)))continue
       const start=text.indexOf(quote)
-      const angle=sectionFor(quote,topic)
+      const angle=linked?'How it works':sectionFor(quote,topic)
       const coverage=matches/Math.max(1,topic.size)
       if(intent.overview&&coverage<.5&&titleMatch<.35)continue
-      candidates.push({index,quote,angle,vector,coverage,relevance:relevance+.4*titleMatch,start})
+      candidates.push({index,quote,angle,vector,coverage,freshness,relevance:relevance+.4*titleMatch,start})
     }
   })
   const edges=candidates.map((a,i)=>candidates.map((b,j)=>i===j?0:overlap(a.vector,b.vector)))
@@ -434,12 +483,13 @@ function analyse(question,sources,intent=researchIntent(question)){
     const focus=intent.overview?(1+2*c.coverage)*(c.start<360?1.35:1)*(/\.(edu|gov)(\.|\/)|wikipedia\.org\//i.test(source.url)?1.3:1):1
     const substance=intent.overview&&c.angle!=='Overview'?Math.min(1,c.quote.length/85):1
     const mechanism=c.angle==='How it works'&&/\b(when|by \w+ing|because|through)\b/i.test(c.quote)?1.8:1
-    const freshness=intent.current&&source.year?1/(1+Math.max(0,new Date().getFullYear()-source.year)*.4):1
     const definition=intent.overview&&c.angle==='Overview'
     const direct=definition&&/\b(is (?:a|an|the)|is defined as|refers to (?:a|an|the)|are (?:a|an|the))\b/i.test(c.quote)
     const process=/\b(by which|in which|conver\w*|transform\w*|absorb\w*|generate\w*|produc\w*|releas\w*|turns? .+ into|uses? .+ to|works? by)\b/i.test(c.quote)
     const clarity=(direct?3:1)*(process&&(intent.overview||asksHow)?2:1)
-    const score=clarity*freshness*mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
+    const concrete=processEvidence(c.quote)&&/\b(into|by using|using|through|from|to make|to produce|in order to|by which|results? in)\b/i.test(c.quote)
+    const depth=(intent.overview||asksHow)&&concrete?2:1
+    const score=depth*clarity*c.freshness*mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
     return {...c,id,features,vote,score}
   }).filter(c=>c.vote!==0).sort((a,b)=>(b.vote||0)-(a.vote||0)||b.score-a.score)
   if(intent.overview)return outline(ranked)
@@ -469,15 +519,16 @@ function analyse(question,sources,intent=researchIntent(question)){
     const direct=sides&&ranked.some(compares)
     const angles=sides?[
       ['Direct comparison',compares],
-      [intent.sides[0],c=>!direct&&mentions(c,0)&&!mentions(c,1)],
-      [intent.sides[1],c=>!direct&&mentions(c,1)&&!mentions(c,0)],
-      ['Further comparison',compares]
+      ['Further comparison',compares],
+      ...intent.sides.map((side,i)=>[side,c=>mentions(c,i)&&!mentions(c,1-i)&&(!direct||
+        (overlap(terms(sources[c.index].title),sides[i])>.25&&/\b(uses?|costs?|advantages?|requires?|provides?|generates?|produces?|used for|known for|benefits?|limitations?|works? by|converts?)\b/i.test(c.quote)))])
     ]:[
       ['Benefits',benefits],
       ['Drawbacks',drawbacks],
     ]
     for(const [angle,test] of angles){
-      const next=ranked.find(c=>test(c)&&!chosen.some(other=>overlap(other.vector,c.vector)>.63))
+      const options=ranked.filter(c=>test(c)&&!chosen.some(other=>overlap(other.vector,c.vector)>.58))
+      const next=options.find(c=>!chosen.some(other=>other.index===c.index))||options[0]
       if(next)chosen.push({...next,angle})
     }
     if(sides&&sides.some((_,i)=>!chosen.some(c=>mentions(c,i))))return []
@@ -486,7 +537,7 @@ function analyse(question,sources,intent=researchIntent(question)){
   if(intent.current){
     const year=new Date().getFullYear()
     const paper=c=>sources[c.index].source.includes('openalex')
-    const recent=c=>paper(c)&&sources[c.index].year>=year-2&&sources[c.index].year<=year
+    const recent=c=>paper(c)&&!policy.dated&&sources[c.index].year>=year-1&&sources[c.index].year<=year
     const groups=[
       ['Recent paper',recent],
       ['Web finding',c=>/exa|tavily/.test(sources[c.index].source)&&!paper(c)],
@@ -496,12 +547,14 @@ function analyse(question,sources,intent=researchIntent(question)){
       ['Further context',()=>true]
     ]
     for(const [angle,accept] of groups){
-      const next=ranked.find(c=>accept(c)&&!chosen.some(other=>other.index===c.index||overlap(other.vector,c.vector)>.58))
+      const next=ranked.filter(accept).sort((a,b)=>b.freshness-a.freshness)
+        .find(c=>!chosen.some(other=>other.index===c.index||overlap(other.vector,c.vector)>.58))
       if(next)chosen.push({...next,angle})
     }
     return chosen
   }
   const angles=[
+    ['Answer',c=>!asksHow],
     ['Explanation',c=>asksHow&&explains(c)],
     ['Background',c=>!asksHow&&sources[c.index].source.includes('wikipedia')],
     ['Research finding',c=>!asksHow&&sources[c.index].source.includes('openalex')],
@@ -540,7 +593,7 @@ function answerLines(pool,intent){
     chosen.push(item)
   }
   for(const item of pool)if(!chosen.includes(item)&&item.angle!=='Limitations')chosen.push(item)
-  return chosen.slice(0,intent.detailed?4:intent.overview?3:2).map(f=>({index:f.index,quote:f.quote,angle:intent.overview||intent.current||intent.sides||intent.tradeoffs?f.angle:''}))
+  return chosen.slice(0,intent.detailed||intent.overview?4:3).map(f=>({index:f.index,quote:f.quote,angle:intent.overview||intent.current||intent.sides||intent.tradeoffs?f.angle:''}))
 }
 
 async function composeAnswer(report,question,isFollowUp=false){
@@ -554,11 +607,11 @@ async function composeAnswer(report,question,isFollowUp=false){
     return
   }
   if(!pool.length){
-    report.notice='I couldn’t find a passage that answers this question. Try a more specific search.'
+    report.notice=datePolicy(question,intent).strict?'No matching passage with a sufficiently recent publication date. I can’t verify a current answer.':'I couldn’t find a passage that answers this question. Try a more specific search.'
     return
   }
   const available=intent.continuation?fresh:pool
-  const turn={question,subject:intent.subject,lines:answerLines(available,intent)}
+  const turn={question,intent,subject:intent.subject,lines:answerLines(available,intent)}
   if(intent.tradeoffs&&['Benefits','Drawbacks'].some(label=>!turn.lines.some(l=>l.angle===label)))report.notice='These sources do not clearly support both sides of the trade-off.'
   if(!turn.lines.length){report.notice='No further explanation found in these sources.';return}
   report.turns.push(turn)
@@ -582,7 +635,7 @@ async function composeAnswer(report,question,isFollowUp=false){
     ranked.sort((a,b)=>(b.vote||0)-(a.vote||0)||b.priority-a.priority)
     // Keep the overview first. Compare alternative excerpts within each section.
     if(intent.sides||intent.tradeoffs)ranked.sort((a,b)=>selected.findIndex(f=>f.angle===a.angle)-selected.findIndex(f=>f.angle===b.angle))
-    if(intent.current)ranked.sort((a,b)=>Number(b.angle==='Recent paper')-Number(a.angle==='Recent paper'))
+    if(intent.current)ranked.sort((a,b)=>b.freshness-a.freshness)
     const reranked=intent.overview?outline(ranked):ranked
     turn.lines=answerLines(reranked.length>=turn.lines.length?reranked:available,intent)
     turn.ranked=true
@@ -631,7 +684,7 @@ function renderReport(){
       const ref='['+(index+1)+']'
       const display='“'+quote+'”'
       const paragraph=node('p',display+' ')
-      paragraph.append(citation(source,ref+' '+new URL(source.url).hostname+(source.year?' · '+source.year:'')))
+      paragraph.append(citation(source,ref+' '+new URL(source.url).hostname+' · '+sourceDate(source)))
       answer.append(paragraph)
       if(source.source.includes('openalex')){
         const paper=node('p','')
@@ -640,6 +693,14 @@ function renderReport(){
         answer.append(paper)
       }
       lines.splice(lines.length-2,0,display+' '+ref)
+    }
+    const caveats=[]
+    if(turn.intent?.overview&&!turn.lines.some(l=>processEvidence(l.quote)))caveats.push('The sources describe the topic but do not clearly explain the process.')
+    if(turn.intent?.sides&&new Set(turn.lines.map(l=>new URL(sources[l.index].url).hostname)).size<2)caveats.push('This comparison relies on a single publisher.')
+    if(turn.lines.length===1)caveats.push('Only one matching passage was available.')
+    if(caveats.length){
+      answer.append(node('p',caveats.join(' ')))
+      lines.splice(lines.length-2,0,caveats.join(' '))
     }
     panel.append(answer)
   }
@@ -678,7 +739,7 @@ function renderReport(){
   rerank.onclick=()=>{
     brief.findings=analyse(question,sources)
     brief.turns=brief.turns.filter(turn=>turn.question!==question)
-    if(brief.findings.length)brief.turns.unshift({question,subject:brief.intent.subject,lines:answerLines(brief.findings,brief.intent)})
+    if(brief.findings.length)brief.turns.unshift({question,intent:brief.intent,subject:brief.intent.subject,lines:answerLines(brief.findings,brief.intent)})
     render()
     el('report').scrollIntoView({block:'start'})
   }
@@ -709,7 +770,7 @@ function renderReport(){
   const exportButton=node('button','Download brief ↓')
   exportButton.disabled=Boolean(brief.composing)
   exportButton.onclick=()=>{
-    const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+(s.year?' ('+s.year+')':'')+' — '+s.url)
+    const references=sources.map((s,i)=>'['+(i+1)+'] '+s.title+' ('+sourceDate(s)+')'+' — '+s.url)
     const blob=new Blob([[...lines,'## Sources','',...references,'',reportStatus].join('\n')],{type:'text/plain'})
     const download=node('a','')
     download.href=URL.createObjectURL(blob)
@@ -721,7 +782,7 @@ function renderReport(){
   report.append(panel)
   sources.forEach((source,i)=>{
     const card=node('article','')
-    card.append(node('b','['+(i+1)+'] '+source.source+(source.year?' · '+source.year:'')),node('h3',source.title),node('p',new URL(source.url).hostname),citation(source,'Open source ↗'))
+    card.append(node('b','['+(i+1)+'] '+source.source+' · '+sourceDate(source)),node('h3',source.title),node('p',new URL(source.url).hostname),citation(source,'Open source ↗'))
     el('cards').append(card)
   })
 }
@@ -751,7 +812,7 @@ async function researchQuestion(question){
     reportStatus=[...new Set([...result.warnings,...sources.flatMap(s=>s.notes||[])])].join(' · ')
     if(sources.length){
       brief={question,intent,sources,findings:analyse(question,sources,intent),turns:[],time:new Date().toLocaleString()}
-      if(intent.current&&!brief.findings.some(f=>f.angle==='Recent paper'))brief.notice='No matching paper excerpt dated within the current or previous two calendar years. Check source dates before relying on these results.'
+      if(intent.current&&!brief.findings.some(f=>f.angle==='Recent paper'))brief.notice='No matching recent paper excerpt was available. Check source dates before relying on these results.'
       void composeAnswer(brief,question)
     }
     else reportStatus||='No matching sources. Try a different topic.'
