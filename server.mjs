@@ -67,6 +67,7 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
       res.writeHead(status,{'Content-Type':'application/json'})
       res.end(JSON.stringify(data))
     }
+    let stage='request'
     try{
       if(req.method==='GET'&&req.url==='/healthz')return send({ok:true})
       const expected=publicSite.port==='0'?'http://127.0.0.1:'+server.address().port:publicSite.origin
@@ -105,6 +106,7 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
         setCookie('aetherPersonal','','; Max-Age=0')
         return send(state())
       }
+      stage='module'
       const {Router,lookup}=await integration()
       if(req.url==='/connect'){
         const key=typeof data?.key==='string'?data.key.trim():''
@@ -133,6 +135,7 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
       const hit=cache.get(key)
       if(hit&&hit.until>clock())return send({...hit.value,...state(),cached:true})
       if(pending.has(key))return send({...await pending.get(key),...state(),cached:true})
+      stage='quota'
       const free=!personal
       if(free){
         prune.run(day)
@@ -142,6 +145,7 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
         if(!hit||hit.expires<=clock())return null
         return {...hit.value,stale:true,warnings:['Live refresh failed. Showing a saved copy from '+new Date(hit.value.retrievedAt).toISOString()+'. Check dates before relying on it.']}
       }
+      stage='provider'
       const job=run().then(result=>{
         if(!result.items.length){
           if(free)refund.run(identity,day)
@@ -164,6 +168,9 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
       const result=await job
       return send({...result,...state(),cached:!!result.stale})
     }catch(error){
+      const code=error.cause?.code||error.code||error.name
+      const reason=/^[A-Z_0-9]{2,45}$|^(TypeError|Error|RangeError|TimeoutError|SyntaxError)$/.test(code)?code:'unknown'
+      console.warn('Aether request failed',stage,reason)
       const safe=/^(Router |Check your|Expected |Produck )/.test(error.message)
       send({error:safe?error.message:'Could not reach Produck or read its response. Try again.'},502)
     }

@@ -105,13 +105,13 @@ async function answerFromSources(query){
 }
 
 function transient(error){
-  return error.name==='TimeoutError'||/^Router returned HTTP (502|503|504)$/.test(error.message)||
+  return error.name==='TimeoutError'||error.name==='SyntaxError'||error.message==='fetch failed'||/^Router returned HTTP (502|503|504)$/.test(error.message)||
     /^(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/.test(error.cause?.code||'')
 }
 
 export class Router {
   constructor(key) {
-    this.key = key
+    this.key = String(key||'').trim().replace(/^Bearer\s+/i,'').replace(/^["']|["']$/g,'').trim()
     this.id = 0
     this.fallbacks = new Set()
   }
@@ -139,6 +139,7 @@ export class Router {
   }
 
   async init() {
+    if(!/^[!-~]+$/.test(this.key))throw Error('Check your Produck key. Paste the complete key without spaces or extra text.')
     try{
       return await this.handshake()
     }catch(error){
