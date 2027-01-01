@@ -155,6 +155,10 @@ try{
     {text:'There are 12 routes.',source:1},{text:'There are 120 routes.',source:1},{text:'Bad link.',source:3}
   ]})}}]})})
   assert.deepEqual(await synthesize('How many routes?',['The city has 12 routes.'],['2026-01-02']),[{text:'There are 12 routes.',source:1}])
+  for(const passage of ['The city may have 12 routes.','The city has 12 routes only in winter.','The city has 12 buses.','The city does not have 12 routes.']){
+    assert.equal((await synthesize('How many routes?',[passage],['2026-01-02'])).length,0)
+  }
+  assert.equal((await synthesize('How many routes?',['There are 12 routes.'],['2026-01-02'])).length,1)
 }finally{globalThis.fetch=original}
 console.log('Context, summaries and simulated GPT citations passed.')
 

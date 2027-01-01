@@ -39,7 +39,7 @@ async function search(router,lookup,query,localAnswer){
       }
     })
     if(router.fallbacks.size) warnings.push('Produck REST fallback used for '+[...router.fallbacks].join(', ')+'.')
-    return {items:[...items.values()],warnings}
+    return {items:[...items.values()],warnings,providerResponded:results.some(r=>r.status==='fulfilled')}
 }
 
 export function createAether({ownerKey='',site=origin,dbPath=':memory:',integration=loadRouter,clock=Date.now}={}){
@@ -181,15 +181,14 @@ export function createAether({ownerKey='',site=origin,dbPath=':memory:',integrat
         return {...hit.value,stale:true,warnings:['Live refresh failed. Showing a saved copy from '+new Date(hit.value.retrievedAt).toISOString()+'. Check dates before relying on it.']}
       }
       stage='provider'
-      const job=run().then(result=>{
+      const job=run().then(({providerResponded,...result})=>{
+        provider.status=providerResponded?'verified':'unavailable'
+        if(providerResponded)provider.lastVerified=clock()
         if(!result.items.length){
           settle(false)
-          provider.status='unavailable'
           if(result.warnings.some(w=>/Request failed|timeout|timed out|gateway|50[234]|unavailable/i.test(w)))return fallback()||result
         }else{
           settle(true)
-          provider.status='verified'
-          provider.lastVerified=clock()
           if(cache.size>=100)cache.delete(cache.keys().next().value)
           result.retrievedAt=clock()
           cache.set(key,{value:result,until:clock()+600000,expires:clock()+(query.startsWith('research:')?3600000:600000)})

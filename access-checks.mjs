@@ -18,11 +18,10 @@ async function lookup(router,provider,query){
 const app=createAether({site:'http://127.0.0.1:0',ownerKey:'sponsor',integration:async()=>({Router,lookup}),clock:()=>now})
 await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve))
 const origin='http://127.0.0.1:'+app.address().port
-function browser(){
-  const jar=new Map()
+function browser(jar=new Map(),base=origin){
   return async(path,body)=>{
-    const r=await fetch(origin+path,{method:body?'POST':'GET',body:JSON.stringify(body),
-      headers:{origin,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')}})
+    const r=await fetch(base+path,{method:body?'POST':'GET',body:JSON.stringify(body),
+      headers:{origin:base,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')}})
     for(const row of r.headers.getSetCookie()){
       const [key,value]=row.split(';')[0].split('=')
       jar.set(key,value)
@@ -74,3 +73,57 @@ try{
   console.log('Gateway and provider outage, isolation, refund and stale expiry passed')
   console.log('Passed: daily quota, concurrency, cache, isolation, personal key, disconnect, IST reset and expiry')
 }finally{app.close()}
+
+// Reopen a real SQLite file, then simulate replacement with an empty instance.
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+const dir=mkdtempSync(join(tmpdir(),'aether-quota-'))
+const jar=new Map()
+async function instance(file,run,ownerKey='test-sponsor'){
+  const server=createAether({site:'http://127.0.0.1:0',ownerKey,dbPath:join(dir,file),
+    clock:()=>now,integration:async()=>({Router,lookup})})
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  try{await run(browser(jar,'http://127.0.0.1:'+server.address().port))}
+  finally{await new Promise(resolve=>server.close(resolve))}
+}
+outage=false
+try{
+  await instance('invalid.sqlite',async request=>{
+    const initial=await request('/status')
+    assert.equal(initial.connected,false)
+    assert.equal(initial.providerStatus,'configured')
+    const denied=await request('/search',{query:'invalid sponsor'})
+    assert.equal(denied.providerStatus,'invalid')
+    assert.equal(denied.remaining,5)
+  },'invalid')
+  await instance('original.sqlite',async request=>{
+    const ok=await request('/search',{query:'one'})
+    assert.equal(ok.connected,true)
+    assert.equal(ok.lastVerified,now)
+    await request('/search',{query:'two'})
+    const empty=await request('/search',{query:'empty'})
+    assert.equal(empty.remaining,3)
+    assert.equal(empty.providerStatus,'verified','Empty results do not mean the provider is down')
+    outage='gateway'
+    assert.equal((await request('/search',{query:'outage'})).providerStatus,'unavailable')
+    outage=false
+    assert.equal((await request('/search',{query:'one'})).connected,false,'Cache must not verify the connection')
+  })
+  const receipt=jar.get('aetherUsage')
+  assert.ok(receipt)
+  jar.delete('aetherUsage')
+  await instance('original.sqlite',async request=>assert.equal((await request('/status')).remaining,3))
+  jar.set('aetherUsage',receipt)
+  await instance('replacement.sqlite',async request=>{
+    assert.equal((await request('/status')).remaining,3)
+    for(let i=0;i<3;i++)await request('/search',{query:'new '+i})
+  })
+  await instance('fresh.sqlite',async request=>{
+    assert.equal((await request('/status')).remaining,0)
+    assert.equal((await request('/search',{query:'six'})).status,429)
+    now+=86400000
+    assert.equal((await request('/status')).remaining,5)
+  })
+  console.log('Provider states, SQLite reopen, cookie recovery, exhaustion and reset passed')
+}finally{rmSync(dir,{recursive:true,force:true})}
