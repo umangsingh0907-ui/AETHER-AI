@@ -1,0 +1,184 @@
+1
+00:00:00,320 --> 00:00:03,907
+Can a fifty percent rise in petrol prices really cut fuel
+
+2
+00:00:03,907 --> 00:00:07,493
+use by twelve percent? Let's see where that number comes from.
+
+3
+00:00:08,487 --> 00:00:12,088
+Choose Auto, Deep Research, or Local Reasoning. Supported
+
+4
+00:00:12,088 --> 00:00:15,240
+calculations can run entirely in your browser.
+
+5
+00:00:16,237 --> 00:00:19,663
+Aether uses the Produck M C P router to
+
+6
+00:00:19,663 --> 00:00:23,090
+retrieve evidence, merge duplicate links, and rank individual passages.
+
+7
+00:00:24,070 --> 00:00:28,656
+Here is the saved demo. The research describes differences among
+
+8
+00:00:28,656 --> 00:00:32,783
+households. Neither passage establishes a universal twelve percent drop.
+
+9
+00:00:33,820 --> 00:00:37,163
+Ask a follow-up using existing sources. Optional model
+
+10
+00:00:37,163 --> 00:00:40,923
+selection checks the chosen text against the cited passage.
+
+11
+00:00:41,903 --> 00:00:45,171
+For supported problems, Aether shows its working. Fifteen
+
+12
+00:00:45,171 --> 00:00:48,847
+percent of two hundred and forty is thirty six.
+
+13
+00:00:49,903 --> 00:00:53,517
+Aether groups related publishers and keeps conflicting evidence visible.
+
+14
+00:00:53,517 --> 00:00:57,131
+Two similar excerpts may still share a single source.
+
+15
+00:00:58,153 --> 00:01:02,302
+Trace a claim to compare wording across sources. Watch for
+
+16
+00:01:02,302 --> 00:01:06,866
+reversed signs, swapped values, different units, or changes in geographic scope.
+
+17
+00:01:07,903 --> 00:01:11,440
+Select one claim to challenge. Check saved material for
+
+18
+00:01:11,440 --> 00:01:14,977
+free, or request new evidence through Exa and Tavily.
+
+19
+00:01:15,987 --> 00:01:18,845
+Evidence Radar brings together related passages from earlier
+
+20
+00:01:18,845 --> 00:01:22,060
+research and points to questions that need more evidence.
+
+21
+00:01:23,070 --> 00:01:26,819
+Aether preserves date precision. Compare an earlier brief with a
+
+22
+00:01:26,819 --> 00:01:30,193
+refreshed version to find changed passages and new sources.
+
+23
+00:01:31,237 --> 00:01:36,218
+Back to petrol. Assume fifty percent higher prices lead to fifteen percent
+
+24
+00:01:36,218 --> 00:01:41,199
+less driving. At eighty percent pass through, fuel use falls twelve percent.
+
+25
+00:01:42,237 --> 00:01:46,248
+Halving the last rate changes the result to six percent.
+
+26
+00:01:46,248 --> 00:01:50,260
+Both estimates depend on assumptions. Neither is a measured forecast.
+
+27
+00:01:51,320 --> 00:01:54,877
+Which option fits your priorities? Weight the criteria and connect
+
+28
+00:01:54,877 --> 00:01:58,433
+each one to a cited passage before comparing the scores.
+
+29
+00:01:59,487 --> 00:02:02,238
+If removing one publisher flips your choice, you
+
+30
+00:02:02,238 --> 00:02:04,645
+know which source deserves a closer look.
+
+31
+00:02:05,653 --> 00:02:09,012
+In this example the plans cost the same at one
+
+32
+00:02:09,012 --> 00:02:12,372
+hundred units. Change usage to see which plan becomes cheaper.
+
+33
+00:02:13,403 --> 00:02:15,907
+Your feedback changes the order of existing results
+
+34
+00:02:15,907 --> 00:02:18,097
+in this browser without a new search.
+
+35
+00:02:19,403 --> 00:02:22,357
+For students, Aether also helps turn research into
+
+36
+00:02:22,357 --> 00:02:25,312
+a shortlist of opportunities that match their profile.
+
+37
+00:02:26,320 --> 00:02:30,509
+Deadline checks distinguish application, registration and submission dates when
+
+38
+00:02:30,509 --> 00:02:34,698
+available. Save opportunities and track preparation in My Plan.
+
+39
+00:02:35,737 --> 00:02:39,248
+Keep your selected claims and assumptions, copy a cited answer,
+
+40
+00:02:39,248 --> 00:02:43,110
+download a brief, or print the report to P D F.
+
+41
+00:02:44,153 --> 00:02:48,280
+The demo needs no key. Live access distinguishes a configured
+
+42
+00:02:48,280 --> 00:02:52,406
+key from a verified request. Reconnect without repeating the search.
+
+43
+00:02:53,403 --> 00:02:57,382
+During interruptions, Aether can show partial results. A signed browser
+
+44
+00:02:57,382 --> 00:03:01,362
+receipt can help recover same day usage after a restart.
+
+45
+00:03:02,403 --> 00:03:05,972
+Try Aether yourself. Inspect the sources, challenge the
+
+46
+00:03:05,972 --> 00:03:09,542
+claim, and change the assumptions before you decide.
+
