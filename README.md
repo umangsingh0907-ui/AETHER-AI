@@ -10,6 +10,61 @@ Built for Quackathon with Produck MCP and Codex
 
 </div>
 
+## Can we trust a predicted 12% drop in fuel use?
+
+Imagine a headline claiming that a **50% petrol price rise** will cut every household’s fuel use by **12%**. Where did that number come from?
+
+| 1 · Evidence | 2 · Simulate | 3 · Verdict |
+| --- | --- | --- |
+| One excerpt reports different consumption growth across income groups. The other describes how researchers used transaction data to study households. | Assume driving responds at −30% of the price change and fuel use responds at +80% of the driving change. | The calculation gives **−12%**. Neither excerpt establishes this response for every household. |
+
+```text
+Petrol price       Distance driven       Fuel consumption
+   +50%   × −0.30  →    −15%    × 0.80   →    −12%
+```
+
+**[Run the guided demo](https://aether-ai-quackathon.onrender.com/)** → **Explore a cited report** → **Simulate** → **Run scenario**. Change the last rate to 40% and the result becomes **−6%**. The evidence stays the same. Only the assumption changed. This walkthrough uses saved excerpts and needs no key.
+
+## What changed in the latest research update?
+
+<details open>
+<summary><strong>Can a small wording change reverse a claim?</strong></summary>
+
+These illustrative comparisons show what Aether looks for when reviewing related passages.
+
+| First passage | Second passage | What to check |
+| --- | --- | --- |
+| Growth was +20%. | Growth was −20%. | The sign reversed. Aether also recognizes written signs such as “minus”. |
+| The rate rose 5%. | The rate rose 5 percentage points. | Relative growth and a change in the rate have different meanings. |
+| Solar 30%, wind 20%. | Solar 20%, wind 30%. | The numbers match as a set, but the subjects have swapped. |
+| Capacity reached 50 MW. | Output reached 50 MWh. | Power and energy measure different things. |
+| The study covered India. | The study covered Australia. | The findings may apply to different populations. |
+
+These checks flag differences for review. Open the citations to decide whether the passages actually disagree.
+
+</details>
+
+<details>
+<summary><strong>How many independent sources support the answer?</strong></summary>
+
+- **Evidence balance** counts claims with a similar passage on another site and highlights claims that need review. A claim can have both supporting and conflicting evidence.
+- **Publisher grouping** treats related subdomains as one publisher in common cases. It distinguishes many hosted sites and DOI registrants. A domain is only a clue to editorial independence.
+- **Citation tracking** keeps a claim linked to its source when the same wording appears elsewhere. Duplicate excerpts carry less weight, and the brief retains differences for inspection.
+- **Publication dates** preserve the precision supplied by the source. A dated measurement can help answer a stable physical question, while requests for current data still need recent evidence.
+
+</details>
+
+<details>
+<summary><strong>What happens when a model, search or connection fails?</strong></summary>
+
+- **Answer selection** prioritizes matching proportions for percentage questions. When optional GPT selection is enabled, Aether checks its output against cited passages, allowing a narrow exception for simple counts. Unsupported selections fall back to local ranking or excerpts.
+- **Connection status** distinguishes a configured sponsor key from a verified request. Cached results do not refresh verification. Reconnecting preserves the brief without automatically repeating the search.
+- **Search recovery** lets you explicitly return to a previous report after a failed query. A signed browser receipt can help recover the same day's sponsored usage after a restart when both cookies and the sponsor key remain available. It cannot restore cached research or personal sessions.
+
+</details>
+
+[Explore all features](#feature-guide) · [Follow the one-minute walkthrough](#try-it-in-one-minute) · [Read the technical guide](docs/technical-guide.md)
+
 ## What is Aether AI?
 
 Aether is a **research and decision assistant** for people who need to explain why they reached a conclusion. Ask a question in plain English and get a research brief with numbered citations. From that same brief, you can inspect the original passages, look for counterevidence and test whether a different assumption changes your decision.
@@ -94,7 +149,7 @@ Research often gets difficult *after* the first answer. Two articles quote diffe
 Open [Aether AI](https://aether-ai-quackathon.onrender.com/) and select **Explore a cited report**. The demo uses two saved excerpts and requires no account or API key.
 
 1. **Read the brief.** Open the numbered links to see what PBS News and the e61 Institute actually published. Check the publication dates before treating a finding as current.
-2. **Change an assumption.** Open **Butterfly Effect Engine** and move the fuel price slider to **+50%**. With the example rates of −30% and +80%, the model gives **−15%** for distance driven and **−12%** for fuel consumption. These are illustrative calculations. The articles do not establish those rates.
+2. **Change an assumption.** Choose **Simulate** and **Run scenario**. The Butterfly Effect Engine opens with the example rates. Change one slider, then return to **Verdict** to compare your result with the original example.
 3. **Trace the claim.** Select **Trace this claim** to compare the reference with the other excerpt. Both discuss household fuel use. One describes a difference between income groups, while the other describes how researchers measured consumption.
 4. **Look for exceptions.** Choose **Review in Challenge Mode**, then **Scan saved sources** for a free local comparison. A new counterevidence search requires confirmation and can use Produck credits.
 
