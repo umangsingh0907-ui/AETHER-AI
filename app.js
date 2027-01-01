@@ -736,7 +736,7 @@ function dateWeight(source,quote,policy){
 }
 
 function sourceDate(source){
-  return source.published||source.year||'date unavailable'
+  return source.published||(source.year?source.year+' (year only)':'date unavailable')
 }
 
 function processEvidence(text){
@@ -1056,8 +1056,14 @@ function claimWords(sentence){
   sentence=sentence.replace(/\bgasoline\b/gi,'petrol').replace(/\b(?:showing|provide[sd]?|across|suggests?|findings?)\b/gi,' ')
   return new Set([...terms(sentence)].filter(w=>w.length>2&&!/^(?:can|may|not|never|without|increase|decrease|rise|fall|could|should|would|does|doe|result|report|study|show|found|only|that|than|there|from|their|more|most|also|into|such|through)$/.test(w)))
 }
+function excerptKey(text){
+  return text.toLowerCase().replace(/−/g,'-').replace(/[“”"‘’]/g,'').replace(/\s+/g,' ').trim().replace(/[.!?]+$/,'')
+}
 function claimFigures(text){
   const clean=text.toLowerCase().replace(/−/g,'-')
+    .replace(/\b(minus|negative|plus|positive)\s+(?=[₹$£€]?\d)/g,(_,word)=>/minus|negative/.test(word)?'-':'+')
+    .replace(/(^|[^\d\s])(\s*[+-])\s+(?=[₹$£€]?\d)/g,'$1$2')
+    .replace(/([₹$£€])\s*([+-])\s*(?=\d)/g,'$2$1')
     .replace(/\b(?:co\s*2|ch\s*4|n\s*2\s*o|[a-z]+-?\d+)\b|(?:浏览次数|views?)\s*[:：]\s*\d+/gu,'')
     .replace(/(\d)\s*(?:percentage points?\b|percent points?\b|pp\b)/g,'$1pp')
     .replace(/(\d)\s*(?:per\s*cent\b|%)/g,'$1%')
@@ -1065,7 +1071,7 @@ function claimFigures(text){
   return [...new Set(numbers.map(n=>n.replace(/^\+/,'').replace(/\s/g,'')))].sort()
 }
 function conflictSignals(a,b){
-  const neg=/\b(no|not|never|cannot|without|doesn't|isn't)\b/i
+  const neg=/\b(no|not|never|cannot|without|[a-z]+n['’]t)\b/i
   const up=/\b(increas\w*|higher|more|rose|rises?|grew|faster|improv\w*)\b/i
   const down=/\b(decreas\w*|lower|less|fell|falls?|declin\w*|slower|reduc\w*)\b/i
   if(neg.test(a)!==neg.test(b)||(up.test(a)&&down.test(b))||(up.test(b)&&down.test(a)))return 'Different direction or wording'
@@ -1083,9 +1089,10 @@ function checkClaims(report){
     const host=publisher(report.sources[line.index])
     const words=claimWords(line.quote)
     const matches=new Map()
+    const seen=new Set([excerptKey(line.quote)])
     for(const p of passages){
-      if(host===p.host||p.quote.toLowerCase()===line.quote.toLowerCase())continue
-      const shared=[...words].filter(w=>p.words.has(w)).length
+      if(host===p.host||p.host.endsWith('.'+host)||host.endsWith('.'+p.host)||seen.has(excerptKey(p.quote)))continue
+      const shared=[...words].filter(w=>p.words.has(w)&&!/^[0-9]+$/.test(w)).length
       const similarity=overlap(words,p.words)
       if(shared<3||similarity<.48||shared<words.size*.42)continue
       const flag=conflictSignals(line.quote,p.quote)
@@ -1093,6 +1100,12 @@ function checkClaims(report){
       if(!prior||similarity>prior.similarity)matches.set(p.host,{...p,similarity,flag})
     }
     const related=[...matches.values()].sort((a,b)=>Number(!!b.flag)-Number(!!a.flag)||b.similarity-a.similarity)
+      .filter(p=>{
+        const key=excerptKey(p.quote)
+        if(seen.has(key))return false
+        seen.add(key)
+        return true
+      })
     const review=related.some(p=>p.flag)||report.challenges?.some(h=>h.quote===line.quote&&h.review)
     const strength=review?'Review':related.length>=2?'Stronger':related.length?'Moderate':'Limited'
     return {...line,related,strength}
@@ -1155,7 +1168,7 @@ function renderMemory(){
       // Re-check legacy snippets locally when the relevance rules change.
       for(const item of brief.challenges||[]){
         const claim=brief.turns.flatMap(t=>t.lines).find(l=>l.quote===item.quote)
-        if(!claim||item.filterVersion===3)continue
+        if(!claim||item.filterVersion===4)continue
         const checked=assessChallenge(claim,brief.sources,item.evidence.map(e=>({...e,description:e.quote})))
         Object.assign(item,{evidence:checked.evidence,review:checked.review,filterVersion:checked.filterVersion})
       }
@@ -1189,7 +1202,7 @@ function assessChallenge(claim,sources,items,local=false){
   const industrial=/\b(utility[- ]scale|industrial|wholesale|commercial)\b/i
   const compareHome=home.test(claim.quote)
   const unique=new Map()
-  const seen=new Set([claim.quote.toLowerCase()])
+  const seen=new Set([excerptKey(claim.quote)])
   for(const hit of items){
     if(!/^https?:\/\//i.test(hit.url)||!URL.canParse(hit.url)||known.has(linkKey(hit.url)))continue
     const site=publisher(hit)
@@ -1200,12 +1213,12 @@ function assessChallenge(claim,sources,items,local=false){
       if(/©|all rights reserved|skip to content|advertisement|terms of use|privacy policy|^\s*#{1,6}\s/i.test(quote))continue
       if(compareHome&&industrial.test(quote)&&!home.test(quote))continue
       if(quote.length<32||quote.length>380||!/[.!]$/.test(quote)||/subscribe|cookie|click here|search the site|https?:|copyright|sign in|\.\.\.|…|@/i.test(quote))continue
-      if(seen.has(quote.toLowerCase()))continue
+      if(seen.has(excerptKey(quote)))continue
       const tokens=claimWords(quote)
       const shared=[...topic].filter(t=>tokens.has(t)&&!(/^\d+$/.test(t))).length
       const score=overlap(tokens,topic)
       if(shared<Math.max(2,Math.ceil(topic.size*.22))||score<.27)continue
-      seen.add(quote.toLowerCase())
+      seen.add(excerptKey(quote))
       const signal=conflictSignals(claim.quote,quote)
       if(score>.96&&!signal)continue
       const caveat=/\b(except|unless|varies (?:by|with)|depends on|uncertain|not always|only (?:when|if)|lack of)\b/i.test(quote)
@@ -1221,7 +1234,7 @@ function assessChallenge(claim,sources,items,local=false){
     }
   }
   const evidence=[...unique.values()].sort((a,b)=>b.priority-a.priority).slice(0,3)
-  return {evidence,review:evidence.some(e=>e.review),scanned:items.length,filterVersion:3}
+  return {evidence,review:evidence.some(e=>e.review),scanned:items.length,filterVersion:4}
 }
 
 function evidenceRadar(report,checks){

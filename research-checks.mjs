@@ -19,6 +19,19 @@ assert.equal(conflictSignals('Growth was +20%','Growth was −20%'),'Different n
 assert.equal(conflictSignals('Growth was 20 percentage points','Growth was 20 percent'),'Different numbers or dates')
 assert.equal(conflictSignals('Price was ₹50','Price was $50'),'Different numbers or dates')
 assert.equal(conflictSignals('Growth was +20%','Growth was 20 per cent'),'')
+for(const signed of ['− 20%','minus 20%','negative 20%'])
+  assert.equal(conflictSignals('Growth was +20%','Growth was '+signed),'Different numbers or dates')
+assert.equal(conflictSignals('Cost was $-50','Cost was -$50'),'')
+assert.equal(conflictSignals('Prices didn’t rise','Prices rose'),'Different direction or wording')
+const copies=[sample.sources[0],
+  hit(claim.replace('urban','busy urban'),'Original',{url:'https://news.example/item?ref=original'}),
+  hit(claim.replace('urban','busy  urban').replace('.','!'),'Reprint',{url:'https://copy.example/story'}),
+  hit(claim.replace('urban','other urban'),'Same publisher',{url:'https://press.example.org/story'})]
+const [checked]=checkClaims({...sample,sources:copies})
+assert.equal(checked.strength,'Moderate')
+assert.equal(checked.related.length,1)
+assert.equal(copies[checked.related[0].index].url,'https://news.example/item?ref=original')
+assert.equal(checkClaims({...sample,sources:[copies[0],copies[3]]})[0].strength,'Limited')
 const older={published:'2019-11-13',year:2019,url:'https://www.usgs.gov/water'}
 const surface='How much of Earth surface is covered by water according to USGS?'
 const water=hit("Water is found in glaciers. About 71 percent of Earth's surface is water-covered.",'Water',older)
@@ -123,7 +136,13 @@ assert.ok(process.some(c=>c.angle==='How it works'))
 assert.ok(!process.some(c=>c.quote.startsWith('Both these')))
 console.log('Freshness, historical requests, contextual explanations and stale comparisons passed.')
 
-const {Router}=await import('./produck.mjs')
+const {Router,publication}=await import('./produck.mjs')
+assert.deepEqual(publication({publishedDate:'2024'}),{year:2024})
+assert.deepEqual(publication({published_date:'2024-03'}),{year:2024})
+assert.deepEqual(publication({publication_date:'2023-02-29'}),{})
+assert.deepEqual(publication({datePublished:'2024-01-01T00:30:00+05:30'}),{published:'2024-01-01',year:2024})
+assert.deepEqual(publication({published_date:'Thu, 29 Feb 2024 22:00:00 GMT'}),{published:'2024-02-29',year:2024})
+assert.deepEqual(publication({publishedDate:'9999-01-01'}),{})
 const original=globalThis.fetch
 const responses=[]
 globalThis.fetch=async url=>{

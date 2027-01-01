@@ -253,13 +253,20 @@ function topicFrom(question){
 }
 
 // Dates come from provider metadata, never the retrieval time.
-function publication(item){
+export function publication(item){
   const raw=item.publishedDate||item.published_date||item.publication_date||item.datePublished
-  const year=Number(item.publication_year)
-  if(raw){
-    const date=new Date(raw)
-    if(Number.isFinite(date.getTime())&&date.getTime()<=Date.now()&&date.getUTCFullYear()>1000)
-      return {published:date.toISOString().slice(0,10),year:date.getUTCFullYear()}
+  const value=String(raw||'').trim()
+  const partial=value.match(/^(\d{4})(?:-(?:0[1-9]|1[0-2]))?$/)
+  const year=Number(partial?.[1]||item.publication_year)
+  // Keep the publisher's calendar day, including when UTC crosses midnight.
+  const iso=value.match(/^(\d{4}-\d{2}-\d{2})(?:$|[T ])/)
+  const rfc=value.match(/^(?:[A-Za-z]{3}, )?(\d{1,2}) ([A-Za-z]{3}) (\d{4})\b/)
+  if(iso||rfc){
+    const date=new Date(value)
+    const day=iso?.[1]||new Date(rfc[0]+' GMT').toJSON()?.slice(0,10)
+    if(day&&new Date(day).toJSON()?.startsWith(day)&&(!rfc||Number(day.slice(8))===Number(rfc[1]))&&
+       date.getTime()<=Date.now()&&Number(day.slice(0,4))>1000)
+      return {published:day,year:Number(day.slice(0,4))}
   }
   return Number.isInteger(year)&&year>1000&&year<=new Date().getFullYear()?{year}:{}
 }
