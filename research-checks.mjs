@@ -203,6 +203,24 @@ const line={index:0,quote:'Insulation reduces energy consumption in urban school
 const src={url:'https://a.example/report',title:'Schools',published:'2025-01-01',description:line.quote}
 const other={url:'https://b.example/report',description:'Insulation does not reduce energy consumption in urban schools.',source:'exa'}
 const reviewCase={question:'Does insulation help?',time:'test',sources:[src],turns:[{question:'Does insulation help?',lines:[line]}]}
+// Three flagged sources must not hide a fourth matching excerpt.
+const second={index:1,quote:'School gardens improve student nutrition during summer holidays.'}
+const mixed={...reviewCase,turns:[{question:reviewCase.question,lines:[line,second]}],
+  sources:[src,hit(second.quote,'Gardens'),other,
+    ...['never','cannot'].map(word=>({...other,url:'https://'+word+'.example/report',description:other.description.replace('does not',word)})),
+    hit(line.quote.replace('urban','large urban'),'Survey',{url:'https://survey.example/report'})]}
+const mixedText=lab.citedText(mixed)
+assert.equal(lab.checkClaims(mixed)[0].related.filter(p=>p.flag).length,3)
+assert.match(mixedText,/1 of 2 claims have similar passages/)
+assert.match(mixedText,/1 of 2 need review/)
+assert.ok(mixedText.includes('“'+other.description+'” [3]'))
+assert.ok(mixedText.includes('“'+mixed.sources[5].description+'” [6]'))
+assert.ok(mixedText.includes(mixed.sources[5].url))
+assert.match(mixedText,/Claim 2 · No corroborating match/)
+assert.match(mixedText,/Possible conflict · Different direction or wording/)
+const reversed=lab.citedText({...mixed,turns:[...mixed.turns,{question:'Reverse order',lines:[second,line]}]})
+assert.match(reversed.split('Reverse order')[1],/Claim 1 · No corroborating match/)
+assert.doesNotMatch(lab.citedText(reviewCase),/Evidence balance/)
 const analysis=lab.assessChallenge(line,[src],[other,{...other,url:'https://b.example/same'},src,{...other,url:'https://press.a.example/report'},{...other,url:'javascript:void(0)'}])
 assert.equal(analysis.evidence.length,1)
 assert.equal(analysis.review,true)

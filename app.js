@@ -1111,6 +1111,37 @@ function checkClaims(report){
     return {...line,related,strength}
   })
 }
+// Keep both sides visible within the existing three-passage preview.
+function comparisonLabel(p){
+  if(!p.flag)return 'Possible support · Similar passage'
+  return p.flag==='Figure not repeated'?p.flag:'Possible conflict · '+p.flag
+}
+function claimReview(c){
+  const similar=c.related.filter(p=>!p.flag)
+  const differences=c.related.filter(p=>p.flag)
+  const preview=[...new Set([differences.find(p=>p.flag!=='Figure not repeated'),similar[0],...c.related].filter(Boolean))].slice(0,3)
+  const reasons=[...new Set(differences.map(p=>p.flag))]
+  if(!reasons.length&&c.strength==='Review')reasons.push('Challenge Mode flagged a discrepancy')
+  const status=similar.length?'Possible support':'No corroborating match'
+  return {preview,summary:[status,...reasons].join(' · ')}
+}
+
+function turnChecks(turn,checks){
+  return [...new Set(turn.lines.map(l=>checks.find(c=>c.quote===l.quote&&c.index===l.index)||
+    checks.find(c=>c.quote===l.quote)).filter(Boolean))]
+}
+
+function evidenceConclusion(rows){
+  if(rows.length<2)return ''
+  const matched=rows.filter(c=>c.related.some(p=>!p.flag)).length
+  const review=rows.filter(c=>c.strength==='Review').length
+  const reasons=[]
+  if(review)reasons.push(review+' of '+rows.length+' need review for differences in wording, figures or scope.')
+  if(matched<rows.length)reasons.push('Claims without a second matching passage remain uncertain.')
+  else reasons.push('Similar wording alone cannot establish independent confirmation.')
+  return 'Evidence balance: '+matched+' of '+rows.length+' claims have similar passages on another site. '+reasons.join(' ')
+}
+
 function assessment(checks){
   if(!checks.length)return 'No evidence'
   if(checks.some(c=>c.strength==='Review'))return 'Review needed'
@@ -1517,6 +1548,7 @@ function compareSnapshots(report,area,lines){
 
 function citedText(report){
   const text=[report.question,report.time]
+  const checks=checkClaims(report)
   const refs=new Set()
   for(const turn of report.turns){
     if(turn.question!==report.question)text.push('',turn.question)
@@ -1529,6 +1561,21 @@ function citedText(report){
       refs.add(l.index)
       text.push((i===0&&turn.short?turn.short:'“'+l.quote+'”')+' ['+(l.index+1)+']')
     })
+    const rows=turnChecks(turn,checks)
+    const balance=evidenceConclusion(rows)
+    if(balance){
+      text.push(balance)
+      for(const [i,c] of rows.entries()){
+        const {summary,preview}=claimReview(c)
+        refs.add(c.index)
+        const original=turn.points?.length||turn.short?' — “'+c.quote+'”':''
+        text.push('Claim '+(i+1)+' · '+summary+original+' ['+(c.index+1)+']')
+        for(const p of preview){
+          refs.add(p.index)
+          text.push('  '+comparisonLabel(p)+' — “'+p.quote+'” ['+(p.index+1)+']')
+        }
+      }
+    }
   }
   if(report.notice)text.push(report.notice)
   for(const c of report.challenges||[]){
@@ -1795,15 +1842,16 @@ function reportTools(report,panel,lines,checks){
   lines.push('## Evidence confidence — '+strength,note,'')
   checks.forEach((c,i)=>{
     const row=node('details','')
-    const title=node('summary',(i+1)+'. '+c.strength+' · '+c.quote.slice(0,88)+(c.quote.length>88?'…':''))
+    const {preview,summary}=claimReview(c)
+    const title=node('summary','Claim '+(i+1)+' · '+c.strength+' · '+summary+' · '+c.quote.slice(0,88)+(c.quote.length>88?'…':''))
     const claim=node('blockquote',c.quote+' ')
     claim.append(ref(c.index))
     row.append(title,claim)
-    lines.push((i+1)+'. '+c.strength+' — '+c.quote+' ['+(c.index+1)+']')
+    lines.push('Claim '+(i+1)+' · '+c.strength+' · '+summary+' — '+c.quote+' ['+(c.index+1)+']')
     if(report.challenges?.some(h=>h.quote===c.quote&&h.review))row.append(node('p','Challenge Mode found a possible discrepancy. Review it above before using this claim.'))
     else if(!c.related.length)row.append(node('p','No close match from another site in these results.'))
-    for(const p of c.related.slice(0,3)){
-      const label=p.flag||'Similar passage'
+    for(const p of preview){
+      const label=comparisonLabel(p)
       const block=node('blockquote',p.quote+' ')
       block.append(ref(p.index))
       row.append(node('strong',label),block)
@@ -2137,6 +2185,8 @@ function renderReport(){
       lines.splice(lines.length-2,0,display+' '+ref)
     }
     const caveats=[]
+    const balance=evidenceConclusion(turnChecks(turn,checks))
+    if(balance)caveats.push(balance)
     if(turn.intent?.overview&&!turn.lines.some(l=>processEvidence(l.quote)))caveats.push('The sources describe the topic but do not clearly explain the process.')
     if(turn.intent?.sides&&new Set(turn.lines.map(l=>new URL(sources[l.index].url).hostname)).size<2)caveats.push('This comparison relies on a single publisher.')
     if(turn.lines.length===1)caveats.push('Only one matching passage was available.')
