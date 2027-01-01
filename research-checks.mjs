@@ -221,6 +221,45 @@ assert.match(mixedText,/Possible conflict · Different direction or wording/)
 const reversed=lab.citedText({...mixed,turns:[...mixed.turns,{question:'Reverse order',lines:[second,line]}]})
 assert.match(reversed.split('Reverse order')[1],/Claim 1 · No corroborating match/)
 assert.doesNotMatch(lab.citedText(reviewCase),/Evidence balance/)
+// Audit regressions: the same excerpt can belong to different sources across turns.
+const repeat={...mixed,sources:[src,mixed.sources[1],{...src,url:'https://copy.example/report'}],
+  turns:[mixed.turns[0],{question:'Follow-up',lines:[{...line,index:2},second]}]}
+const [firstBrief,nextBrief]=lab.citedText(repeat).split('Follow-up')
+assert.match(firstBrief,/Claim 1 · No corroborating match \[1\]/)
+assert.match(nextBrief,/Claim 1 · No corroborating match \[3\]/)
+
+const owned=lab.checkClaims({...repeat,challenges:[{...line,index:2,review:true}]})
+assert.equal(owned.find(c=>c.index===0).strength,'Limited')
+assert.equal(owned.find(c=>c.index===2).strength,'Review')
+const india=line.quote.replace('schools','schools in India')
+const evidenceCase=(...items)=>({...reviewCase,turns:[{question:reviewCase.question,lines:[{index:0,quote:india}]}],
+  sources:[{...src,description:india},...items]})
+const supporting=india.replace('urban','large urban')
+const opposing='Insulation does not reduce energy consumption in urban schools in India during winter months.'
+const both=evidenceCase({...other,description:supporting+' '+opposing})
+const [paired]=lab.checkClaims(both)
+assert.equal(paired.strength,'Review')
+assert.ok(paired.related.some(p=>p.quote===supporting&&!p.flag&&p.index===1))
+assert.ok(paired.related.some(p=>p.quote===opposing&&p.flag&&p.index===1))
+const scanBoth=lab.assessChallenge(paired,[both.sources[0]],[both.sources[1]])
+assert.ok(scanBoth.evidence.some(e=>e.review&&e.quote===opposing))
+assert.ok(scanBoth.evidence.some(e=>!e.review&&e.quote===supporting))
+const solar='Solar rose 10% and wind rose 20%.'
+assert.equal(conflictSignals(solar,'Solar rose 20% and wind rose 10%.'),'Different numbers or dates')
+assert.equal(conflictSignals(solar,'Wind rose 20 percent and solar rose 10%.'),'')
+assert.equal(conflictSignals('Solar produced 10 MW and wind produced 20 MW.',
+  'Solar produced 10 GW and wind produced 20 MW.'),'Different numbers or dates')
+assert.equal(conflictSignals('Solar power rose by 10 MW and wind power rose by 20 MW.',
+  'Solar power rose by 20 MW and wind power rose by 10 MW.'),'Different numbers or dates')
+assert.equal(conflictSignals('Schools in India saw savings.','Schools in India reported savings.'),'')
+const abroad=lab.checkClaims(evidenceCase({...other,description:india.replace('India','Canada')}))[0]
+assert.equal(abroad.strength,'Review')
+assert.ok(abroad.related.every(p=>p.flag==='Different geographic scope'))
+const publishers=(one,two)=>lab.checkClaims(evidenceCase(
+  {...other,url:'https://'+one,description:supporting},
+  {...other,url:'https://'+two,description:india.replace('urban','small urban')}))[0]
+assert.equal(publishers('news.b.example','press.b.example').strength,'Moderate')
+assert.equal(publishers('first.co.uk','second.co.uk').strength,'Stronger')
 const analysis=lab.assessChallenge(line,[src],[other,{...other,url:'https://b.example/same'},src,{...other,url:'https://press.a.example/report'},{...other,url:'javascript:void(0)'}])
 assert.equal(analysis.evidence.length,1)
 assert.equal(analysis.review,true)

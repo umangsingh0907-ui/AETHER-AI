@@ -1015,7 +1015,7 @@ async function composeAnswer(report,question,isFollowUp=false){
     const points=result.items?.[0]?.points
     if(points?.length){
       turn.points=points.map(p=>({text:p.text,line:selected[p.source-1]}))
-      turn.lines=[...new Map([...turn.points.map(p=>p.line),...turn.lines].map(l=>[l.quote,{quote:l.quote,index:l.index,angle:l.angle}])).values()]
+      turn.lines=[...new Map([...turn.points.map(p=>p.line),...turn.lines].map(l=>[claimKey(l),{quote:l.quote,index:l.index,angle:l.angle}])).values()]
       return
     }
     const scores=result.items?.[0]?.scores
@@ -1028,7 +1028,7 @@ async function composeAnswer(report,question,isFollowUp=false){
     const reranked=intent.overview?outline(ranked):ranked
     const originalLines=turn.lines
     turn.lines=answerLines(reranked.length>=turn.lines.length?reranked:available,intent)
-    turn.extraExcerpts=originalLines.filter(line=>!turn.lines.some(item=>item.quote===line.quote))
+    turn.extraExcerpts=originalLines.filter(line=>!turn.lines.some(item=>sameClaim(item,line)))
     const lead=turn.lines[0]
     const position=selected.findIndex(f=>f.index===lead.index&&f.quote===lead.quote)
     const short=result.items[0].replies?.[position]
@@ -1048,9 +1048,22 @@ async function composeAnswer(report,question,isFollowUp=false){
 
 
 // Report analysis reads only the linked passages already fetched through Produck.
+function claimKey(line){
+  return line.index+':'+line.quote
+}
+function sameClaim(line,saved){
+  // Older saved selections only stored the quotation.
+  return line.quote===saved.quote&&(saved.index==null||line.index===saved.index)
+}
 function publisher(source){
   const host=new URL(source.url).hostname.replace(/^www\./,'')
   return host==='doi.org'?host+'/'+new URL(source.url).pathname.split('/')[1]:host
+}
+function publisherGroup(host){
+  // Keep DOI registrants, IPs and common shared hosting suffixes distinct.
+  if(host.includes('/')||/^[\d.]+$/.test(host))return host
+  const depth=/(?:^|\.)(?:(?:co|com|org|net|ac|gov|edu|ne|or|go|nic|res)\.[a-z]{2}|github\.io|wordpress\.com|blogspot\.com|pages\.dev|onrender\.com)$/.test(host)?3:2
+  return host.split('.').slice(-depth).join('.')
 }
 function claimWords(sentence){
   sentence=sentence.replace(/\bgasoline\b/gi,'petrol').replace(/\b(?:showing|provide[sd]?|across|suggests?|findings?)\b/gi,' ')
@@ -1059,7 +1072,7 @@ function claimWords(sentence){
 function excerptKey(text){
   return text.toLowerCase().replace(/−/g,'-').replace(/[“”"‘’]/g,'').replace(/\s+/g,' ').trim().replace(/[.!?]+$/,'')
 }
-function claimFigures(text){
+function claimFigures(text,bySubject){
   const clean=text.toLowerCase().replace(/−/g,'-')
     .replace(/\b(minus|negative|plus|positive)\s+(?=[₹$£€]?\d)/g,(_,word)=>/minus|negative/.test(word)?'-':'+')
     .replace(/(^|[^\d\s])(\s*[+-])\s+(?=[₹$£€]?\d)/g,'$1$2')
@@ -1067,37 +1080,74 @@ function claimFigures(text){
     .replace(/\b(?:co\s*2|ch\s*4|n\s*2\s*o|[a-z]+-?\d+)\b|(?:浏览次数|views?)\s*[:：]\s*\d+/gu,'')
     .replace(/(\d)\s*(?:percentage points?\b|percent points?\b|pp\b)/g,'$1pp')
     .replace(/(\d)\s*(?:per\s*cent\b|%)/g,'$1%')
-  const numbers=clean.match(/(?:(?<!\d)[+-])?[₹$£€]?\d+(?:[.,]\d+)*(?:%|pp|\s*(?:million|billion|kg|km|kwh|years?|hours?|usd|inr)\b)?/g)||[]
-  return [...new Set(numbers.map(n=>n.replace(/^\+/,'').replace(/\s/g,'')))].sort()
+  const numbers=clean.matchAll(/(?:(?<!\d)[+-])?[₹$£€]?\d+(?:[.,]\d+)*(?:%|pp|\s*(?:million|billion|kg|km|kwh|mwh|gwh|kw|mw|gw|years?|hours?|usd|inr)\b)?/g)
+  const values=new Set()
+  let start=0
+  for(const match of numbers){
+    const value=match[0].replace(/^\+/,'').replace(/\s/g,'')
+    values.add(value)
+    if(bySubject){
+      const clause=clean.slice(start,match.index).split(/[,;]|\b(?:and|but|while|whereas|versus|vs)\b/).pop()
+      const subject=clause.match(/\b([a-z]+(?:\s+(?:power|energy|output|generation|sales|prices?|emissions))?)\s*(?:(?:rose|grew|fell|increased|decreased|produced|was|were|reached|dropped|gained|lost)\s+)?(?:by\s+|to\s+|[:=]\s*)?$/)?.[1]
+      if(subject&&!/^(?:in|on|of|from|by|to|at|the)$/.test(subject)){
+        if(!bySubject.has(subject))bySubject.set(subject,new Set())
+        bySubject.get(subject).add(value)
+      }
+      start=match.index+match[0].length
+    }
+  }
+  return [...values].sort()
+}
+function measurementsChanged(a,b){
+  const left=new Map(),right=new Map()
+  claimFigures(a,left)
+  claimFigures(b,right)
+  // Compare shared subjects, so reordering complete clauses is harmless.
+  const common=[...left.keys()].filter(key=>right.has(key))
+  return common.length>1&&common.some(key=>[...left.get(key)].some(n=>!right.get(key).has(n)))
+}
+function geographicScope(text){
+  const names=text.replace(/\bU\.?S\.?(?:A\b)?(?=\s|$|[,;])/g,'United States').toLowerCase()
+    .replace(/\bunited states of america\b/g,'united states')
+    .replace(/\buk\b/g,'united kingdom').replace(/\bindian\b/g,'india').replace(/\bcanadian\b/g,'canada')
+  return names.match(/\b(?:india|canada|united states|united kingdom|australia|china|japan|germany|france|brazil|pakistan|bangladesh|nepal|mexico|italy|spain|south africa|south korea|indonesia|singapore|russia|nigeria|kenya|new zealand)\b/g)||[]
 }
 function conflictSignals(a,b){
+  const regions=geographicScope(a),other=geographicScope(b)
+  if(regions.length&&other.length&&!regions.some(r=>other.includes(r)))return 'Different geographic scope'
   const neg=/\b(no|not|never|cannot|without|[a-z]+n['’]t)\b/i
   const up=/\b(increas\w*|higher|more|rose|rises?|grew|faster|improv\w*)\b/i
   const down=/\b(decreas\w*|lower|less|fell|falls?|declin\w*|slower|reduc\w*)\b/i
   if(neg.test(a)!==neg.test(b)||(up.test(a)&&down.test(b))||(up.test(b)&&down.test(a)))return 'Different direction or wording'
   const x=claimFigures(a),y=claimFigures(b)
   if(x.length&&y.length&&[...x,...y].some(v=>!x.includes(v)||!y.includes(v)))return 'Different numbers or dates'
+  if(x.length>1&&y.length>1&&measurementsChanged(a,b))return 'Different numbers or dates'
   if(x.length&&!y.length)return 'Figure not repeated'
   return ''
+}
+function evidenceRole(flag){
+  if(!flag)return 'support'
+  return flag==='Figure not repeated'||flag==='Different geographic scope'?'scope':'conflict'
 }
 function checkClaims(report){
   const passages=report.sources.flatMap((s,index)=>(s.description||'').split(/(?<=[.!?])\s+/)
     .filter(t=>t.length>=30&&t.length<=400&&!/https?:|subscribe|sign in|cookie|copyright/i.test(t))
-    .map(quote=>({index,quote,words:claimWords(quote),host:publisher(s)})))
-  const claims=[...new Map(report.turns.flatMap(t=>t.lines).map(l=>[l.quote,l])).values()]
+    .map(quote=>({index,quote,words:claimWords(quote),host:publisherGroup(publisher(s))})))
+  const claims=[...new Map(report.turns.flatMap(t=>t.lines).map(l=>[claimKey(l),l])).values()]
   return claims.map(line=>{
-    const host=publisher(report.sources[line.index])
+    const host=publisherGroup(publisher(report.sources[line.index]))
     const words=claimWords(line.quote)
     const matches=new Map()
     const seen=new Set([excerptKey(line.quote)])
     for(const p of passages){
-      if(host===p.host||p.host.endsWith('.'+host)||host.endsWith('.'+p.host)||seen.has(excerptKey(p.quote)))continue
+      if(host===p.host||seen.has(excerptKey(p.quote)))continue
       const shared=[...words].filter(w=>p.words.has(w)&&!/^[0-9]+$/.test(w)).length
       const similarity=overlap(words,p.words)
       if(shared<3||similarity<.48||shared<words.size*.42)continue
       const flag=conflictSignals(line.quote,p.quote)
-      const prior=matches.get(p.host)
-      if(!prior||similarity>prior.similarity)matches.set(p.host,{...p,similarity,flag})
+      const key=p.host+'|'+evidenceRole(flag)
+      const prior=matches.get(key)
+      if(!prior||similarity>prior.similarity)matches.set(key,{...p,similarity,flag})
     }
     const related=[...matches.values()].sort((a,b)=>Number(!!b.flag)-Number(!!a.flag)||b.similarity-a.similarity)
       .filter(p=>{
@@ -1106,7 +1156,7 @@ function checkClaims(report){
         seen.add(key)
         return true
       })
-    const review=related.some(p=>p.flag)||report.challenges?.some(h=>h.quote===line.quote&&h.review)
+    const review=related.some(p=>p.flag)||report.challenges?.some(h=>sameClaim(line,h)&&h.review)
     const strength=review?'Review':related.length>=2?'Stronger':related.length?'Moderate':'Limited'
     return {...line,related,strength}
   })
@@ -1114,12 +1164,12 @@ function checkClaims(report){
 // Keep both sides visible within the existing three-passage preview.
 function comparisonLabel(p){
   if(!p.flag)return 'Possible support · Similar passage'
-  return p.flag==='Figure not repeated'?p.flag:'Possible conflict · '+p.flag
+  return evidenceRole(p.flag)==='scope'?p.flag:'Possible conflict · '+p.flag
 }
 function claimReview(c){
   const similar=c.related.filter(p=>!p.flag)
   const differences=c.related.filter(p=>p.flag)
-  const preview=[...new Set([differences.find(p=>p.flag!=='Figure not repeated'),similar[0],...c.related].filter(Boolean))].slice(0,3)
+  const preview=[...new Set([differences.find(p=>evidenceRole(p.flag)==='conflict'),similar[0],...c.related].filter(Boolean))].slice(0,3)
   const reasons=[...new Set(differences.map(p=>p.flag))]
   if(!reasons.length&&c.strength==='Review')reasons.push('Challenge Mode flagged a discrepancy')
   const status=similar.length?'Possible support':'No corroborating match'
@@ -1127,8 +1177,7 @@ function claimReview(c){
 }
 
 function turnChecks(turn,checks){
-  return [...new Set(turn.lines.map(l=>checks.find(c=>c.quote===l.quote&&c.index===l.index)||
-    checks.find(c=>c.quote===l.quote)).filter(Boolean))]
+  return [...new Set(turn.lines.map(l=>checks.find(c=>sameClaim(c,l))).filter(Boolean))]
 }
 
 function evidenceConclusion(rows){
@@ -1171,9 +1220,11 @@ function rememberReport(report){
   const snapshot={question,time,intent,turns,findings,decision,demo:report.demo,stale:report.stale,sources:sources.map(({contextId,...s})=>s),warnings:reportStatus}
   snapshot.challenges=report.challenges||[]
   snapshot.selectedClaim=report.selectedClaim
+  snapshot.selectedClaimIndex=report.selectedClaimIndex
   snapshot.baseline=report.baseline
   snapshot.scenario=report.scenario
   snapshot.trackedQuote=report.trackedQuote
+  snapshot.trackedQuoteIndex=report.trackedQuoteIndex
   const rows=[snapshot,...savedReports().filter(r=>r.question!==question)].slice(0,8)
   localStorage.setItem(memoryKey,JSON.stringify(rows))
   renderMemory()
@@ -1198,7 +1249,7 @@ function renderMemory(){
       brief={...structuredClone(entry),archived:true}
       // Re-check legacy snippets locally when the relevance rules change.
       for(const item of brief.challenges||[]){
-        const claim=brief.turns.flatMap(t=>t.lines).find(l=>l.quote===item.quote)
+        const claim=brief.turns.flatMap(t=>t.lines).find(l=>sameClaim(l,item))
         if(!claim||item.filterVersion===4)continue
         const checked=assessChallenge(claim,brief.sources,item.evidence.map(e=>({...e,description:e.quote})))
         Object.assign(item,{evidence:checked.evidence,review:checked.review,filterVersion:checked.filterVersion})
@@ -1226,7 +1277,7 @@ function challengeQuery(quote){
 }
 
 function assessChallenge(claim,sources,items,local=false){
-  const original=publisher(sources[claim.index])
+  const original=publisherGroup(publisher(sources[claim.index]))
   const known=new Set((local?[sources[claim.index]]:sources).map(s=>linkKey(s.url)))
   const topic=claimWords(claim.quote)
   const home=/\b(home[s]?|residential|households?|rooftop|domestic)\b/i
@@ -1237,7 +1288,8 @@ function assessChallenge(claim,sources,items,local=false){
   for(const hit of items){
     if(!/^https?:\/\//i.test(hit.url)||!URL.canParse(hit.url)||known.has(linkKey(hit.url)))continue
     const site=publisher(hit)
-    if(site===original||site.endsWith('.'+original)||original.endsWith('.'+site))continue
+    const group=publisherGroup(site)
+    if(group===original)continue
     const text=String(hit.description||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
     for(const raw of text.split(/(?<=[.!?])\s+/)){
       const quote=raw.trim()
@@ -1256,11 +1308,12 @@ function assessChallenge(claim,sources,items,local=false){
       const review=!!signal&&signal!=='Figure not repeated'&&score>=.48&&shared>=3
       const label=review?signal:caveat?'Possible limitation':'Related evidence'
       const priority=score+Number(review)*2+Number(caveat)
-      const previous=unique.get(site)
+      const key=group+'|'+(review?evidenceRole(signal):'related')
+      const previous=unique.get(key)
       if(!previous||priority>previous.priority){
         const {url,source,published,year}=hit
         const matched=[...topic].filter(w=>tokens.has(w)&&!/^(?:\d+|but|and|for|all|the|its|with|was|are|has|have|had|can|been|will|would)$/.test(w)).slice(0,6)
-        unique.set(site,{site,url,source,published,year,quote,review,label,priority,matched})
+        unique.set(key,{site,url,source,published,year,quote,review,label,priority,matched})
       }
     }
   }
@@ -1313,10 +1366,10 @@ function challengeFailure(error){
 
 function stressDecision(rows,checks,sources,sides){
   const base=decide(rows,checks)
-  const hosts=new Set(base.used.map(r=>publisher(sources[r.index])))
+  const hosts=new Set(base.used.map(r=>publisherGroup(publisher(sources[r.index]))))
   if(!hosts.size)return []
   return [...hosts].map(host=>{
-    const filtered=rows.filter(r=>checks[r.claim]&&publisher(sources[checks[r.claim].index])!==host)
+    const filtered=rows.filter(r=>checks[r.claim]&&publisherGroup(publisher(sources[checks[r.claim].index]))!==host)
     const test=decide(filtered,checks)
     const result=!test.used.length?'no evidence left':test.winner===null?'tie':sides[test.winner]
     return {host,changed:test.winner!==base.winner||!test.used.length,
@@ -1339,7 +1392,7 @@ function challengePanel(report,checks,area,lines,ref){
     option.value=String(i)
     pick.append(option)
   })
-  const current=checks.findIndex(c=>c.quote===report.selectedClaim)
+  const current=checks.findIndex(c=>sameClaim(c,{quote:report.selectedClaim,index:report.selectedClaimIndex}))
   pick.selectedIndex=current<0?0:current
   const display=node('div','')
   const status=node('p','')
@@ -1392,7 +1445,7 @@ function challengePanel(report,checks,area,lines,ref){
   const caveat='These checks compare wording. Differences can reflect scope or date. No conflict does not prove a claim.'
   const paint=()=>{
     const c=checks[pick.selectedIndex]
-    const saved=history.find(h=>h.quote===c.quote)
+    const saved=history.find(h=>sameClaim(c,h))
     const base=node('div','')
     base.className='claim-original'
     base.append(node('strong','Original claim'),node('blockquote',c.quote),ref(c.index))
@@ -1412,15 +1465,22 @@ function challengePanel(report,checks,area,lines,ref){
     display.append(side)
     const preserved=report.challengeBusy||report.challengeError
     status.textContent=(preserved?status.textContent+' Previous result · ':'')+
-      saved.scanned+' search results · '+saved.evidence.length+' other '+(saved.evidence.length===1?'site':'sites')+' shown · '+saved.time+(saved.cached?' · Cached':'')+
+      saved.scanned+' search results · '+saved.evidence.length+' '+(saved.evidence.length===1?'passage':'passages')+' shown · '+saved.time+(saved.cached?' · Cached':'')+
       (saved.providers?' · '+saved.providers:'')+(saved.warning?' · '+saved.warning:'')
   }
-  pick.onchange=()=>{report.selectedClaim=checks[pick.selectedIndex].quote;report.challengeError='';paint()}
+  pick.onchange=()=>{
+    const c=checks[pick.selectedIndex]
+    report.selectedClaim=c.quote
+    report.selectedClaimIndex=c.index
+    report.challengeError=''
+    paint()
+  }
   go.onclick=async()=>{
     if(report.challengeBusy||report.composing)return
     const c=checks[pick.selectedIndex]
     if(!confirm('Search for counterevidence to this passage? This sends the passage to Produck and may use credits.'))return
     report.selectedClaim=c.quote
+    report.selectedClaimIndex=c.index
     report.challengeBusy=true
     report.challengeError=''
     paint()
@@ -1428,9 +1488,9 @@ function challengePanel(report,checks,area,lines,ref){
       const result=await post('/search',{query:challengeQuery(c.quote)},AbortSignal.timeout(45000))
       if(!result.items?.length)throw Error((result.warnings||[]).join(' ')||'No results')
       const assessment=assessChallenge(c,report.sources,result.items)
-      const old=history.findIndex(h=>h.quote===c.quote)
+      const old=history.findIndex(h=>sameClaim(c,h))
       if(old>=0)history.splice(old,1)
-      history.push({...assessment,quote:c.quote,time:new Date().toLocaleString(),cached:!!result.cached,
+      history.push({...assessment,index:c.index,quote:c.quote,time:new Date().toLocaleString(),cached:!!result.cached,
         providers:[...new Set(result.items.map(s=>s.source))].join(', '),warning:(result.warnings||[]).join(' · ')})
     }catch(error){
       report.challengeError=challengeFailure(error)
@@ -1608,6 +1668,7 @@ function compareExcerpts(anchor,other){
     const a=read(anchor),b=read(other)
     if(a!==b)flags.push(name+' · '+(a||'none')+' → '+(b||'none'))
   }
+  if(!flags.some(f=>f.startsWith('Numbers'))&&numbers(anchor).length>1&&measurementsChanged(anchor,other))flags.push('Numbers · Values assigned to different subjects')
   if(negative(anchor)!==negative(other))flags.push('Negation '+(negative(other)?'added':'removed'))
   const up=/\b(?:increase[ds]?|increasing|rises?|rose|higher|grew|gain(?:ed|s)?)\b/i
   const down=/\b(?:decrease[ds]?|decreasing|falls?|fell|lower|decline[ds]?|drop(?:ped|s)?|reduced)\b/i
@@ -1624,7 +1685,7 @@ function mutationRows(report,c,radar){
   const keywords=new Set(meaningful(c.quote))
   const crops=text=>new Set((text.toLowerCase().match(/\b(?:corn|maize|rice|wheat|soybeans?|barley|sorghum)\b/g)||[]).map(x=>x==='corn'?'maize':x.replace(/s$/,'')))
   const referenceCrops=crops(c.quote)
-  const history=(report.challenges||[]).filter(h=>h.quote===c.quote).flatMap(h=>h.evidence||[])
+  const history=(report.challenges||[]).filter(h=>sameClaim(c,h)).flatMap(h=>h.evidence||[])
   for(const s of [{...report.sources[c.index],quote:c.quote},...history,
     ...c.related.map(p=>({...report.sources[p.index],quote:p.quote})),...radar.evidence]){
     if(!s.quote||!/^https?:\/\//i.test(s.url)||!URL.canParse(s.url)||seen.has(linkKey(s.url)))continue
@@ -1664,7 +1725,7 @@ function initialScenario(question){
 }
 
 function preferredClaim(report,checks,scans){
-  const selected=checks.findIndex(c=>c.quote===report.trackedQuote)
+  const selected=checks.findIndex(c=>sameClaim(c,{quote:report.trackedQuote,index:report.trackedQuoteIndex}))
   if(selected>=0)return selected
   let best=0,count=0
   checks.forEach((c,i)=>{
@@ -1768,6 +1829,7 @@ function explorationTools(report,checks,area,saveButton){
     }
     const c=checks[select.selectedIndex]
     report.trackedQuote=c.quote
+    report.trackedQuoteIndex=c.index
     context.replaceChildren(document.createTextNode(c.quote+' '),citation(report.sources[c.index],'View source'))
     if(engine.open)report.usedEngine=true
     if(tracker.open)report.usedTracker=true
@@ -1792,7 +1854,13 @@ function explorationTools(report,checks,area,saveButton){
     }
     report.exportMutations=lines
   }
-  select.onchange=()=>{report.trackedQuote=checks[select.selectedIndex].quote;dirty();refresh()}
+  select.onchange=()=>{
+    const c=checks[select.selectedIndex]
+    report.trackedQuote=c.quote
+    report.trackedQuoteIndex=c.index
+    dirty()
+    refresh()
+  }
   for(const box of [engine,tracker]){
     box.ontoggle=()=>{
       if(!box.isConnected)return
@@ -1829,7 +1897,7 @@ function reportTools(report,panel,lines,checks){
   // Keep passages displaced by final ranking available without changing the answer's confidence score.
   const candidates=[...checks]
   for(const line of report.turns.flatMap(turn=>turn.extraExcerpts||[])){
-    if(!candidates.some(c=>c.quote===line.quote))candidates.push({...line,extra:true,related:[]})
+    if(!candidates.some(c=>sameClaim(c,line)))candidates.push({...line,extra:true,related:[]})
   }
   explorationTools(report,candidates,area,saveButton)
   challengePanel(report,candidates,area,lines,ref)
@@ -1848,7 +1916,7 @@ function reportTools(report,panel,lines,checks){
     claim.append(ref(c.index))
     row.append(title,claim)
     lines.push('Claim '+(i+1)+' · '+c.strength+' · '+summary+' — '+c.quote+' ['+(c.index+1)+']')
-    if(report.challenges?.some(h=>h.quote===c.quote&&h.review))row.append(node('p','Challenge Mode found a possible discrepancy. Review it above before using this claim.'))
+    if(report.challenges?.some(h=>sameClaim(c,h)&&h.review))row.append(node('p','Challenge Mode found a possible discrepancy. Review it above before using this claim.'))
     else if(!c.related.length)row.append(node('p','No close match from another site in these results.'))
     for(const p of preview){
       const label=comparisonLabel(p)
@@ -1959,11 +2027,18 @@ function reportTools(report,panel,lines,checks){
         select.setAttribute('aria-label',label+' '+(i+1))
         for(const [value,name] of choices)select.add(new Option(name,value))
         if(field==='claim'){
-          if(r.quote)r.claim=checks.findIndex(c=>c.quote===r.quote)
+          if(r.quote)r.claim=checks.findIndex(c=>sameClaim(c,{quote:r.quote,index:r.sourceIndex}))
           for(const [k,c] of checks.entries())select.options[k+1].disabled=c.strength==='Review'
         }
         select.value=String(r[field])
-        select.onchange=()=>{r[field]=Number(select.value);if(field==='claim')r.quote=checks[r.claim]?.quote;update()}
+        select.onchange=()=>{
+          r[field]=Number(select.value)
+          if(field==='claim'){
+            r.quote=checks[r.claim]?.quote
+            r.sourceIndex=checks[r.claim]?.index
+          }
+          update()
+        }
         group.append(select)
       }
       decision.append(group)
@@ -2139,7 +2214,7 @@ function renderReport(){
     if(!turn.lines.length)answer.append(node('p','No supported answer found in these passages.'))
     lines.splice(lines.length-2,0,note)
     if(turn.short&&!turn.intent.summary)lines.splice(lines.length-2,0,turn.short+' ['+(turn.lines[0].index+1)+']')
-    const caution=checks.find(c=>turn.lines.some(l=>l.quote===c.quote)&&c.related.some(p=>p.flag==='Different numbers or dates'))
+    const caution=turnChecks(turn,checks).find(c=>c.related.some(p=>p.flag==='Different numbers or dates'))
     if(caution){
       const other=caution.related.find(p=>p.flag==='Different numbers or dates')
       const warning='Figures differ. Check dates, units and populations before comparing.'
