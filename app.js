@@ -780,7 +780,15 @@ function analyse(question,sources,intent=researchIntent(question)){
   for(const term of ['current','today','now','recent','statistic','latest','trend','abhi'])topic.delete(term)
   if(intent.sides)topic.delete('vs')
   for(const word of ['do','doe','work','explain','tell','me','please','a','an','it','of','in','about','to','i','there','these','they','we','that','their','be','could','would','should'])topic.delete(word)
-  const asksHow=intent.mechanism||(!intent.overview&&/^\s*(how|why)\b/i.test(intent.subject))
+  const quantity=/^\s*(?:how (?:much|many)|what (?:percentage|percent|share|fraction|proportion))\b/i.test(question)
+  const proportion=quantity&&/\b(?:percentage|percent|share|fraction|proportion|how much of)\b/i.test(question)
+  const fraction=/\d\s*(?:%|percent\b|per cent\b)|\b(?:half|third|quarter) of\b|\bone in \d/i
+  const physical=proportion&&!policy.strict&&!policy.dated&&
+    /\b(?:earth|planet|atmosphere|air|body|crust|ocean)\b/i.test(question)&&
+    /\b(?:water|hydrogen|oxygen|nitrogen|iron|helium|salt|carbon)\b/i.test(question)&&
+    !/\b(?:emissions?|changes?|since|growth|pollution|loss|use[ds]?|supply|access|annual|consumption|production)\b/i.test(question)
+  const authority=question.match(/\baccording to (?:the )?([A-Z]{2,12})[?.! ]*$/)?.[1]?.toLowerCase()
+  const asksHow=!quantity&&(intent.mechanism||(!intent.overview&&/^\s*(how|why)\b/i.test(intent.subject)))
   const explains=c=>/\b(because|due to|converts?|turns?|allows?|enables?|causes?|prevents?|results? in|mechanism|reduces?|reducing|produces?|drives?|moves?|pushes?|forces?|by \w+ing)\b/i.test(c.quote)
   const candidates=[]
   sources.forEach((source,index)=>{
@@ -795,15 +803,19 @@ function analyse(question,sources,intent=researchIntent(question)){
       if(quote.toLowerCase().startsWith(source.title.toLowerCase()+' ') && quote.length<source.title.length+60)continue
       if(asksHow && (/market|statistics show|sales|study was conducted|case study|in this work|this (work|paper|study)|figures? show/i.test(quote)||explanationFit(source)<.2))continue
       if(intent.overview&&/^(?:this|it|they|these|those|we|our|you|its|their|such|and|but|also|therefore|in this)\b|\b(?:our company|our team|contact us|shop now|buy now|learn more|in this article|read more|we offer|we provide)\b/i.test(quote))continue
-      if(!intent.focus&&!intent.overview&&!intent.sides&&!intent.tradeoffs&&!intent.current&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduce[sd]?|improve[sd]?|increase[sd]?|decrease[sd]?|rose|fell|reached|grew|dropped|declined|totalled|totaled|costs?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
+      if(!intent.focus&&!intent.overview&&!intent.sides&&!intent.tradeoffs&&!intent.current&&!(proportion&&fraction.test(quote)&&/\b(?:accounts? for|covers?|makes? up|comprises?|constitutes?|represents?)\b/i.test(quote))&&!explains({quote})&&!/\b(is|are|was|were|have|has|can|could|may|will|would|should|must|offers?|enables?|uses?|shows?|suggests?|found|demonstrated|provides?|reduce[sd]?|improve[sd]?|increase[sd]?|decrease[sd]?|rose|fell|reached|grew|dropped|declined|totalled|totaled|costs?|requires?|remains?|presents?|reported|achieved|indicates?)\b/i.test(quote))continue
       if(/^(?:read more|learn more|click|contact us|buy now|find out|you can|your |our (?:team|company)|in this (?:article|guide)|we will|in conclusion|explore the|discover the)|\b(?:free trial|sign up now|read the full|click here|table of contents)\b/i.test(quote))continue
       if(intent.sides&&/\b(inquiries|asked us|this comparison|in this article|we compare|definitive answer|this guide|find out|will compare|look at|let.s compare|to compare|we explore|debate over|question of|which is better|deciding between)\b/i.test(quote))continue
       if((intent.sides||intent.tradeoffs||intent.focus)&&/\b(you|your|our|we|this (?:book|course|article|paper|study)|aims?|examines?|explores?|discusses?|investigates?|highlights?|compares?|introduction to|prerequisite|in this guide|learn how|knowledge of|benefits? (?:and|&) drawbacks?|advantages? (?:and|&) disadvantages?|pros and cons)\b/i.test(quote))continue
       if(/^(how many|how much|what (?:is |was )?the (?:price|cost|number))\b/i.test(question)&&!/\d|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|million|billion)\b/i.test(quote))continue
       if(/^(how much (?:does|did).+cost|what (?:is |was )?the (?:price|cost|rental fee))\b/i.test(question)&&!/[₹£$€]|\b(price|costs?|fee|dollars?|rupees?|usd|inr)\b/i.test(quote))continue
       if(/^(?:(?:both|all|each of|one of) )?(?:these|those|this|such|their|its|it|they|the latter|the former|the above|as mentioned|in turn|as a result|in addition)\b/i.test(quote))continue
-      const freshness=dateWeight(source,quote,policy)
+      let freshness=dateWeight(source,quote,policy)
+      // Older, dated composition measurements can answer a timeless question.
+      if(!freshness&&physical&&fraction.test(quote)&&source.published&&source.published<=policy.day&&
+        !(source.year>policy.year)&&!/\b(?:19\d\d|20\d\d|currently|today|as of|increased|decreased|projected)\b/i.test(quote))freshness=.55
       if(!freshness)continue
+      if(quantity&&/\b(?:completed by|last updated|published by|reviewed by)\b/i.test(quote))continue
       const vector=terms(quote)
       if(distinctive.length&&!distinctive.some(t=>vector.has(t)))continue
       const relevance=overlap(vector,topic)
@@ -843,7 +855,8 @@ function analyse(question,sources,intent=researchIntent(question)){
     const concrete=processEvidence(c.quote)&&/\b(into|by using|using|through|from|to make|to produce|in order to|by which|results? in)\b/i.test(c.quote)
     const depth=(intent.overview||asksHow)&&concrete?2:1
     const score=depth*clarity*c.freshness*mechanism*substance*focus*scores[i]*weight*preference(features)*passageWeight(c.quote)*(1+c.relevance)*(asksHow&&explains(c)?2:1)
-    return {...c,id,features,vote,score}
+    const attributed=authority&&new URL(source.url).hostname.split('.').includes(authority)
+    return {...c,id,features,vote,score:score*(attributed?3:1)}
   }).filter(c=>c.vote!==0).sort((a,b)=>(b.vote||0)-(a.vote||0)||b.score-a.score)
   if(intent.overview)return outline(ranked)
   const benefits=c=>/\b(benefits? (?:include|of .{2,50} (?:is|are))|advantages? (?:include|of .{2,50} (?:is|are))|improv(?:e[sd]?|ing)|sav(?:e[sd]?|ing)s?|reduc(?:e[sd]?|ing)|efficient|affordable|lower costs?|cheaper|helps?|enables? (?:greater|more|faster|better)|increases? (?:efficiency|productivity)|flexib(?:ility|le)|less expensive|lower emissions|greater autonomy|no commute|work.life balance|freedom|convenience|eliminates?|boosts?)\b/i.test(c.quote)&&!/\b(not|never|disadvantages?|risk of|reduces? (?:efficiency|performance|productivity)|less efficient|poor|worse|harder|burnout|isolation|distraction|challenges?|difficult|blurred)\b/i.test(c.quote)
@@ -905,6 +918,13 @@ function analyse(question,sources,intent=researchIntent(question)){
       if(next)chosen.push({...next,angle})
     }
     return chosen.sort((a,b)=>b.freshness-a.freshness)
+  }
+  if(proportion){
+    const focus=[...topic].filter(w=>!/^(?:how|much|what|percentage|percent|fraction|proportion|share|according|accord|covered|cover|by|the|of|is|are|to)$/.test(w)&&w!==authority)
+    const hits=c=>focus.filter(w=>c.vector.has(w)).length
+    const direct=ranked.filter(c=>fraction.test(c.quote)&&(!physical||hits(c)>=Math.min(3,focus.length)))
+      .sort((a,b)=>hits(b)-hits(a))
+    if(direct.length||physical)return direct.filter((c,i)=>!direct.slice(0,i).some(p=>p.index===c.index||overlap(p.vector,c.vector)>.75)).slice(0,3)
   }
   const angles=[
     ['Answer',c=>!asksHow],
@@ -1036,13 +1056,20 @@ function claimWords(sentence){
   sentence=sentence.replace(/\bgasoline\b/gi,'petrol').replace(/\b(?:showing|provide[sd]?|across|suggests?|findings?)\b/gi,' ')
   return new Set([...terms(sentence)].filter(w=>w.length>2&&!/^(?:can|may|not|never|without|increase|decrease|rise|fall|could|should|would|does|doe|result|report|study|show|found|only|that|than|there|from|their|more|most|also|into|such|through)$/.test(w)))
 }
+function claimFigures(text){
+  const clean=text.toLowerCase().replace(/−/g,'-')
+    .replace(/\b(?:co\s*2|ch\s*4|n\s*2\s*o|[a-z]+-?\d+)\b|(?:浏览次数|views?)\s*[:：]\s*\d+/gu,'')
+    .replace(/(\d)\s*(?:percentage points?\b|percent points?\b|pp\b)/g,'$1pp')
+    .replace(/(\d)\s*(?:per\s*cent\b|%)/g,'$1%')
+  const numbers=clean.match(/(?:(?<!\d)[+-])?[₹$£€]?\d+(?:[.,]\d+)*(?:%|pp|\s*(?:million|billion|kg|km|kwh|years?|hours?|usd|inr)\b)?/g)||[]
+  return [...new Set(numbers.map(n=>n.replace(/^\+/,'').replace(/\s/g,'')))].sort()
+}
 function conflictSignals(a,b){
   const neg=/\b(no|not|never|cannot|without|doesn't|isn't)\b/i
   const up=/\b(increas\w*|higher|more|rose|rises?|grew|faster|improv\w*)\b/i
   const down=/\b(decreas\w*|lower|less|fell|falls?|declin\w*|slower|reduc\w*)\b/i
   if(neg.test(a)!==neg.test(b)||(up.test(a)&&down.test(b))||(up.test(b)&&down.test(a)))return 'Different direction or wording'
-  const values=text=>text.toLowerCase().match(/\b\d+(?:[.,]\d+)?\s*(?:%|percent|million|billion|kg|kwh|years?|hours?|km|usd)?/g)?.map(x=>x.trim().replace('percent','%').replace(/\s/g,''))||[]
-  const x=values(a),y=values(b)
+  const x=claimFigures(a),y=claimFigures(b)
   if(x.length&&y.length&&[...x,...y].some(v=>!x.includes(v)||!y.includes(v)))return 'Different numbers or dates'
   if(x.length&&!y.length)return 'Figure not repeated'
   return ''
@@ -1510,10 +1537,7 @@ function rippleValues(change,links){
 }
 
 function compareExcerpts(anchor,other){
-  const numbers=t=>[...new Set(t.toLowerCase().replace(/(\d)\s*(percent\b|%)/g,'$1%')
-    .replace(/\b(?:co\s*2|ch\s*4|n\s*2\s*o|[a-z]+-?\d+)\b|(?:浏览次数|views?)\s*[:：]\s*\d+/gu,'')
-    .replace(/\b((?:19|20)\d\d)-\d\d-\d\d\b/g,'$1')
-    .match(/(?:(?<!\d)[+-])?\d+(?:[.,]\d+)*(?:%|\s*(?:million|billion|kg|km|kwh|hours?|usd)\b)?/g)||[])].sort()
+  const numbers=t=>claimFigures(t.replace(/\b((?:19|20)\d\d)-\d\d-\d\d\b/g,'$1'))
   const year=n=>/^(19|20)\d\d$/.test(n)
   const figures=t=>numbers(t).filter(n=>!year(n)).join(', ')
   const years=t=>numbers(t).filter(year).join(', ')
@@ -1723,8 +1747,7 @@ function explorationTools(report,checks,area,saveButton){
   if(report.usedEngine||report.usedTracker)refresh()
 }
 
-function reportTools(report,panel,lines){
-  const checks=checkClaims(report)
+function reportTools(report,panel,lines,checks){
   const strength=assessment(checks)
   const ref=i=>citation(report.sources[i],'['+(i+1)+'] '+publisher(report.sources[i])+' · '+sourceDate(report.sources[i]))
   const area=node('section','')
@@ -1902,6 +1925,57 @@ function freshnessNote(turn,sources){
     (policy.strict&&age>30?' · Over 30 days old. I can’t confirm the current situation.':'')
 }
 
+function demoGuide(panel,report){
+  const guide=node('section','')
+  guide.className='demo-guide'
+  guide.setAttribute('aria-label','Guided research demo')
+  const caption=node('p','')
+  caption.setAttribute('aria-live','polite')
+  const controls=node('div','')
+  const steps=['1 · Evidence','2 · Simulate','3 · Verdict']
+  function show(step){
+    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===step)))
+    if(step===0){
+      caption.textContent='Consumption grew faster for higher-income households. That comparison alone cannot predict how much less fuel everyone will buy. '
+      caption.append(citation(report.sources[0],'Read evidence ↗'))
+    }else if(step===1){
+      caption.textContent='Try a 50% price rise. Assume each 1% rise cuts driving by 0.3%, and each 1% drop in driving cuts fuel use by 0.8%.'
+      const run=node('button','Run scenario ↓')
+      run.onclick=()=>{
+        const engine=panel.querySelector('.explore')
+        const inputs=engine.querySelectorAll('input[type=range]')
+        ;[50,-30,80].forEach((value,i)=>{
+          inputs[i].value=value
+          inputs[i].dispatchEvent(new Event('input'))
+        })
+        engine.open=true
+        show(2)
+        engine.querySelector('summary').focus()
+        engine.scrollIntoView({block:'start'})
+      }
+      caption.append(' ',run)
+    }else{
+      caption.textContent='The example gives 50% × (−0.30) × 0.80 = −12%. That result depends on two assumptions. Neither excerpt establishes a 12% drop. '
+      const compare=node('button','Review both excerpts ↓')
+      compare.onclick=()=>{
+        const details=panel.querySelectorAll('.generated details')
+        for(const item of details)item.open=true
+        panel.querySelector('.generated').scrollIntoView({block:'start'})
+      }
+      caption.append(compare)
+    }
+  }
+  const buttons=steps.map((label,i)=>{
+    const button=node('button',label)
+    button.onclick=()=>show(i)
+    controls.append(button)
+    return button
+  })
+  show(0)
+  guide.append(node('strong','Can we trust a predicted 12% drop?'),controls,caption)
+  panel.append(guide)
+}
+
 function sampleResearch(){
   const question='How do rising petrol prices affect fuel consumption?'
   const intent=researchIntent(question)
@@ -1921,7 +1995,7 @@ function openDemo(){
   brief=sampleResearch()
   el('query').value=brief.question
   el('reasoning').hidden=true
-  reportStatus='Demo using two previously retrieved excerpts. Open the Butterfly Effect Engine and trace a claim.'
+  reportStatus='Guided demo · Two saved excerpts · No live search required'
   syncPrompt()
   render()
   el('report').scrollIntoView({block:'start'})
@@ -1980,6 +2054,8 @@ function renderReport(){
   }
   const providers=[...new Set(sources.flatMap(s=>s.source.split(' + ')))]
   panel.append(node('p',providers.join('  ·  ')+'  ·  '+brief.time))
+  if(brief.demo)demoGuide(panel,brief)
+  const checks=checkClaims(brief)
   const lines=['# '+question,'',brief.time,'','## Key excerpts','']
 
   for(const [turnIndex,turn] of brief.turns.entries()){
@@ -2002,6 +2078,16 @@ function renderReport(){
     if(!turn.lines.length)answer.append(node('p','No supported answer found in these passages.'))
     lines.splice(lines.length-2,0,note)
     if(turn.short&&!turn.intent.summary)lines.splice(lines.length-2,0,turn.short+' ['+(turn.lines[0].index+1)+']')
+    const caution=checks.find(c=>turn.lines.some(l=>l.quote===c.quote)&&c.related.some(p=>p.flag==='Different numbers or dates'))
+    if(caution){
+      const other=caution.related.find(p=>p.flag==='Different numbers or dates')
+      const warning='Figures differ. Check dates, units and populations before comparing.'
+      const note=node('p',warning+' ')
+      note.className='figure-note'
+      for(const i of [caution.index,other.index])note.append(citation(sources[i],'['+(i+1)+']'))
+      answer.append(note)
+      lines.splice(lines.length-2,0,warning+' ['+(caution.index+1)+'] ['+(other.index+1)+']')
+    }
     let evidence=answer
     if(turn.points?.length){
       for(const {text,line} of turn.points){
@@ -2092,7 +2178,7 @@ function renderReport(){
     actions.append(node('small','↗ New search uses Produck credits'))
     panel.append(actions)
   }
-  reportTools(brief,panel,lines)
+  reportTools(brief,panel,lines,checks)
   const training=node('p',trainingSummary())
   training.className='training'
   training.setAttribute('role','status')

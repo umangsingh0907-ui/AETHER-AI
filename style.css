@@ -343,3 +343,14 @@ body:not(.rail-open) :is(#compactBrand,#quickChat){display:block}
 #tryDemo{display:block;margin:14px auto;background:transparent;border:0;color:#934327;font-size:14px;cursor:pointer}
 #tryDemo[hidden]{display:none}
 #tryDemo:hover{text-decoration:underline}
+
+.demo-guide,.generated .figure-note{border-left:3px solid var(--accent);background:#f8eee5;padding:14px 18px;margin:16px 0;line-height:1.55;color:#413328}
+.demo-guide strong{font:600 20px Georgia,serif}
+.demo-guide div{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 8px}
+.demo-guide button{background:transparent;color:#803820;border:1px solid #d6b39e;border-radius:9px;padding:8px 11px;font-size:14px;min-height:40px}
+.demo-guide button[aria-pressed=true],.demo-guide button:hover{background:#873f27;color:white}
+.demo-guide button:focus-visible{outline:3px solid #77371e;outline-offset:2px}
+.demo-guide p{margin:0;font-size:16px}
+.demo-guide p button,.demo-guide a{font-weight:600;text-decoration:underline;color:#803820}
+@media(max-width:540px){.demo-guide{padding:12px}.demo-guide div button{flex:1;padding:7px 4px;min-height:44px}}
+@media print{.demo-guide{display:none}}

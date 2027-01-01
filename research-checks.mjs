@@ -6,7 +6,7 @@ const source=readFileSync(new URL('./app.js',import.meta.url),'utf8')
 const code=source.split('\n').filter(line=>/^const (words|stop)=/.test(line)).join('\n')+'\n'+
   source.slice(source.indexOf('function terms('),source.indexOf('function renderReport('))
 const {researchIntent,analyse,composeAnswer}=runInNewContext(code+'\n;({researchIntent,analyse,composeAnswer})',
-  {localStorage:{getItem:()=>null}})
+  {URL,localStorage:{getItem:()=>null}})
 const hit=(description,title='Overview',extra={})=>({description,title,url:'https://example.org/'+title,source:'exa',...extra})
 const {checkClaims,assessment,decide,rememberReport,savedReports}=runInNewContext(code+'\n;({checkClaims,assessment,decide,rememberReport,savedReports})',
   {URL,reportStatus:'',el:()=>null,localStorage:{getItem(k){return this[k]},setItem(k,v){this[k]=v}}})
@@ -14,6 +14,22 @@ const claim='Electric buses reduce fuel consumption by 20 percent on urban route
 const sample={question:'Compare buses',turns:[{lines:[{index:0,quote:claim}]}],
   sources:[hit(claim,'A',{contextId:'temporary'}),hit(claim.replace('20','30'),'B',{url:'https://second.example/report'})]}
 const review=checkClaims(sample)
+const {conflictSignals}=runInNewContext(code+'\n;({conflictSignals})',{localStorage:{getItem:()=>null}})
+assert.equal(conflictSignals('Growth was +20%','Growth was −20%'),'Different numbers or dates')
+assert.equal(conflictSignals('Growth was 20 percentage points','Growth was 20 percent'),'Different numbers or dates')
+assert.equal(conflictSignals('Price was ₹50','Price was $50'),'Different numbers or dates')
+assert.equal(conflictSignals('Growth was +20%','Growth was 20 per cent'),'')
+const older={published:'2019-11-13',year:2019,url:'https://www.usgs.gov/water'}
+const surface='How much of Earth surface is covered by water according to USGS?'
+const water=hit("Water is found in glaciers. About 71 percent of Earth's surface is water-covered.",'Water',older)
+const lakes=hit('Most of this water is locked up in ice, and another 20.9% is found in lakes.','Earth water surface',older)
+const facts=analyse(surface,[lakes,water])
+assert.equal(facts.length,1)
+assert.equal(facts[0].index,1)
+assert.equal(water.description.slice(facts[0].start),facts[0].quote)
+assert.equal(analyse(surface,[lakes]).length,0)
+assert.equal(analyse('How much of Earth surface is covered by water today?',[water]).length,0)
+assert.equal(analyse('What percentage of dry air is nitrogen?',[hit('Nitrogen accounts for about 78% of dry air by volume.','Atmosphere',older)])[0]?.index,0)
 assert.equal(assessment(review),'Review needed')
 const priorities=[{label:'Fuel savings',weight:3,side:0,claim:0}]
 assert.equal(decide(priorities,review).winner,null)
