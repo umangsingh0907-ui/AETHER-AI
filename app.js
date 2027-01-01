@@ -187,6 +187,8 @@ function addIntelligence(card,{item,reasons,deadline}){
 
 let researchMode=true
 let brief=null
+let failedSearch=null
+let providerLabel='Connect Produck to start'
 let loading=false
 let reportStatus=''
 
@@ -327,6 +329,7 @@ el('answerMode').onchange=modeHint
 el('quickChat').onclick=el('newChat').onclick=()=>{
   ++searchNumber
   brief=null
+  failedSearch=null
   loading=false
   reportStatus=''
   el('go').disabled=false
@@ -356,7 +359,7 @@ function switchView(view){
   for(const id of ['modeLabel','toolsToggle'])el(id).hidden=!researchMode
   modeHint()
   el('query').setAttribute('aria-label',researchMode?'Research question':'Search opportunities')
-  el('query').value=researchMode?brief?.question||'':''
+  el('query').value=researchMode?brief?.question||failedSearch?.question||'':''
   syncPrompt()
   el('status').textContent=''
   render()
@@ -1522,6 +1525,10 @@ function compareExcerpts(anchor,other){
     if(a!==b)flags.push(name+' · '+(a||'none')+' → '+(b||'none'))
   }
   if(negative(anchor)!==negative(other))flags.push('Negation '+(negative(other)?'added':'removed'))
+  const up=/\b(?:increase[ds]?|increasing|rises?|rose|higher|grew|gain(?:ed|s)?)\b/i
+  const down=/\b(?:decrease[ds]?|decreasing|falls?|fell|lower|decline[ds]?|drop(?:ped|s)?|reduced)\b/i
+  const direction=t=>Number(up.test(t))-Number(down.test(t))
+  if(direction(anchor)*direction(other)<0)flags.push('Opposite direction words · Check the measure and population')
   if(!flags.length)flags.push(anchor.trim()===other.trim()?'Same excerpt':'Different wording')
   return flags
 }
@@ -1926,13 +1933,30 @@ function renderReport(){
   el('status').textContent=reportStatus
   if(!brief){
     el('title').textContent=loading?'Researching…':'Research sources'
-    el('mode').textContent=live?'Produck connected':'Connect Produck to start'
+    el('mode').textContent=providerLabel
+    if(failedSearch&&!loading){
+      const failure=failedSearch
+      el('title').textContent='Search incomplete'
+      report.append(node('h3',failure.question))
+      if(failure.previous){
+        const back=node('button','Return to previous report')
+        back.onclick=()=>{
+          brief=failure.previous
+          reportStatus=failure.previousStatus
+          failedSearch=null
+          el('query').value=brief.question
+          syncPrompt()
+          render()
+        }
+        report.append(back)
+      }
+    }
     if(!reportStatus)el('status').textContent=live?'Search across Exa, Tavily, OpenAlex and Wikipedia.':'Connect Produck to search the web and research papers.'
     return
   }
   const {question,sources,findings}=brief
   el('title').textContent='Sources ('+sources.length+')'
-  el('mode').textContent=brief.archived?'Saved snapshot':'Live · Produck'
+  el('mode').textContent=brief.stale?'Saved copy · Refresh failed':brief.archived?'Saved snapshot':brief.cached?'Cached · Produck':'Live · Produck'
   const panel=node('section','')
   panel.className='brief'
   if(brief.previous){
@@ -1962,7 +1986,8 @@ function renderReport(){
     const answer=node('div','')
     answer.className='generated'
     if(turnIndex||turn.question!==question)answer.append(node('h3',turn.question))
-    answer.append(node('b',turn.intent.summary?'In short':turn.points?'Aether · GPT with sources':turn.ranked?'Aether · AI-ranked sources':'Aether'))
+    const selectedQuotes=turn.points?.length&&turn.points.every(p=>p.text.trim()===p.line.quote.trim())
+    answer.append(node('b',selectedQuotes?'Aether · AI-selected excerpts':turn.points?'Aether · AI summary with citations':turn.intent.summary?'In short':turn.short?'Aether · Summary with citation':turn.ranked?'Aether · AI-ranked sources':'Aether'))
     const note=freshnessNote(turn,sources)
     const stamp=node('small',note)
     stamp.className='source-age'
@@ -1987,6 +2012,7 @@ function renderReport(){
         lines.splice(lines.length-2,0,text+' '+label)
       }
       evidence=node('details','')
+      evidence.open=!selectedQuotes
       evidence.append(node('summary','Read source passages'))
       answer.append(evidence)
     }
@@ -2157,6 +2183,7 @@ async function researchQuestion(question,mode='auto'){
   if(solution){
     ++searchNumber
     loading=false
+    failedSearch=null
     el('go').disabled=false
     reportStatus=''
     brief=null
@@ -2186,7 +2213,9 @@ async function researchQuestion(question,mode='auto'){
   const number=++searchNumber
   loading=true
   el('go').disabled=true
-  const previousReport=brief
+  const previousReport=brief||failedSearch?.previous
+  const previousStatus=brief?reportStatus:failedSearch?.previousStatus
+  failedSearch=null
   brief=null
   reportStatus='Finding web articles, papers and background via Produck…'
   render()
@@ -2196,10 +2225,10 @@ async function researchQuestion(question,mode='auto'){
     const sources=result.items.filter(s=>URL.canParse(s.url)&&/^https?:\/\//i.test(s.url))
     reportStatus=[...new Set([...result.warnings,...sources.flatMap(s=>s.notes||[])])].join(' · ')
     if(sources.length){
-      const update=intent.current&&previousReport&&intent.subject===(previousReport.turns.at(-1)?.subject||previousReport.intent.subject)
+      const update=!result.stale&&intent.current&&previousReport&&intent.subject===(previousReport.turns.at(-1)?.subject||previousReport.intent.subject)
       if(update)
         question=(/today|aaj/i.test(question)?'Today: ':'Latest updates on ')+intent.subject
-      brief={question,intent,sources,stale:!!result.stale,archived:!!result.stale,findings:analyse(question,sources,intent),turns:[],time:new Date(result.retrievedAt||Date.now()).toLocaleString()}
+      brief={question,intent,sources,cached:!!result.cached,stale:!!result.stale,archived:!!result.stale,findings:analyse(question,sources,intent),turns:[],time:new Date(result.retrievedAt||Date.now()).toLocaleString()}
       if(update){
         brief.baseline=baseline(previousReport)
         brief.previous=previousReport.previous||previousReport
@@ -2207,12 +2236,15 @@ async function researchQuestion(question,mode='auto'){
       }
       void composeAnswer(brief,question)
     }
-    else {brief=previousReport;reportStatus||='No matching sources. Try a different topic.'}
+    else reportStatus='No matching sources. '+(reportStatus||'Try a different topic.')
   }catch(error){
-    if(number===searchNumber)reportStatus=/504|503|502|could not reach|timed out/i.test(error.message)?'Produck is temporarily unavailable. Your question is still here. Press Search to try again.':error.message
+    if(number===searchNumber){
+      brief=null
+      reportStatus=/504|503|502|could not reach|timed out|failed to fetch/i.test(error.message)?'Produck is temporarily unavailable. Your question is still here. Press Search to try again.':error.message
+    }
   }finally{
     if(number===searchNumber){
-      if(!brief)brief=previousReport
+      if(!brief)failedSearch={question,previous:previousReport,previousStatus}
       loading=false
       el('go').disabled=false
       render()
@@ -2222,7 +2254,8 @@ async function researchQuestion(question,mode='auto'){
 }
 
 function render(){
-  document.body.classList.toggle('start',researchMode&&!brief&&!loading)
+  if(brief)failedSearch=null
+  document.body.classList.toggle('start',researchMode&&!brief&&!loading&&!failedSearch)
   el('tryDemo').hidden=!researchMode||!!brief||loading
   const cards=el('cards')
   cards.replaceChildren()
@@ -2301,17 +2334,20 @@ for(const view of ['research','planner','discover']) el(view).onclick=()=>switch
 let personalMode=false
 function showAccess(state){
   if(typeof state.connected!=='boolean')return
-  live=state.connected
+  live=state.configured??state.connected
+  providerLabel=({configured:'Produck configured · Awaiting first search',verified:'Produck verified',invalid:'Produck key rejected',unavailable:'Last search unavailable',offline:'Connect Produck to start'})[state.providerStatus]||'Connect Produck to start'
+  if(state.expired)providerLabel='Personal session expired · '+providerLabel
   personalMode=state.personal??(live&&!state.shared)
   document.body.classList.toggle('live',live)
   const free=state.shared&&!personalMode
   const left=state.remaining
   el('connect').textContent=free?(left?left+'/5 free today':'Use my key'):personalMode?'My Produck key':'Connect Produck'
-  el('allowance').hidden=!state.shared
-  el('allowance').textContent=(state.cached?'Cached result · ':'')+(free?
+  el('allowance').hidden=!live&&!state.expired
+  const verified=state.lastVerified?' · Last verified '+new Date(state.lastVerified).toLocaleString():''
+  el('allowance').textContent=providerLabel+verified+(live?' · ':'')+(state.stale?'Saved copy · ':state.cached?'Cached result · ':'')+(free?
     left+' of 5 free searches left in this browser · Resets at midnight IST':
-    'Using your Produck credits · Disconnect to return to free searches')
-  el('accessTitle').textContent=personalMode?'Personal key connected':free&&!left?'Free searches used for today':'Connect Produck'
+    personalMode?'Using your Produck credits':'')
+  el('accessTitle').textContent=personalMode?providerLabel:free&&!left?'Free searches used for today':'Connect Produck'
   el('accessInfo').textContent=personalMode?'Disconnect to remove your key from this session.':
     free?'Each new search or deadline check uses one of five free searches per browser each day. Cached results and follow-ups are free. Your quota resets at midnight IST.':''
   el('keyHelp').hidden=personalMode
@@ -2321,7 +2357,7 @@ function showAccess(state){
 async function post(path,data,signal){
   if(path==='/search')data.personal=personalMode
   const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal})
-  const result=await response.json()
+  const result=await response.json().catch(()=>{throw Error('Could not reach Aether. Retry in a moment.')})
   if(path==='/search'&&!data.query.startsWith('answer:'))showAccess(result)
   if(result.limit||response.status===409){
     el('message').textContent=result.limit?'Connect your key, then repeat the search to continue.':result.error
@@ -2330,19 +2366,9 @@ async function post(path,data,signal){
   if(!response.ok) throw Error(result.error||'Request failed. Please retry.')
   return result
 }
-function connection(active){
-  live=active
-  loading=false
-  reportStatus=''
-  brief=null
-  searchNumber++
-  el('go').disabled=false
-  document.body.classList.toggle('live',live)
-  el('connect').textContent=live?'Produck connected':'Connect Produck'
-  el('auth').hidden=live
-  el('disconnect').hidden=!live
+function connection(state){
+  showAccess(state)
   items=live?[]:samples.slice(0,3)
-  el('status').textContent=live?'Search to fetch live sources. Verify dates on the linked pages.':''
   render()
 }
 el('connect').onclick=()=>el('settings').showModal()
@@ -2355,19 +2381,18 @@ el('auth').onsubmit=async event=>{
   el('message').textContent='Checking MCP tools…'
   try{
     const state=await post('/connect',{key:el('key').value})
-    connection(true)
-    showAccess(state)
+    connection(state)
     el('message').textContent='Connected to search and execute.'
     el('settings').close()
   }catch(error){el('message').textContent=error.message}
   finally{el('key').value='';submit.disabled=false}
 }
 el('disconnect').onclick=async()=>{
-  const state=await post('/disconnect',{})
-  connection(!!state.connected)
-  showAccess(state)
-  el('message').textContent=''
-  el('settings').close()
+  try{
+    const state=await post('/disconnect',{})
+    connection(state)
+    el('settings').close()
+  }catch(error){el('message').textContent=error.message}
 }
 el('search').onsubmit=async event=>{
   event.preventDefault()
@@ -2407,8 +2432,8 @@ save()
 switchView('research')
 el('tryDemo').onclick=openDemo
 fetch('/status').then(r=>r.json()).then(status=>{
-  if(status.connected&&!brief&&!loading)connection(true)
-  showAccess(status)
+  if(!brief&&!loading)connection(status)
+  else showAccess(status)
 })
 
 const canvas=el('orb')

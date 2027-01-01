@@ -48,6 +48,10 @@ Use Node.js 24 with built-in SQLite. Run `node server.mjs` in the project folder
 
 ## Free searches and personal keys
 
+The quota display reports available searches. A configured sponsor key stays unverified until a live request succeeds. Connecting a personal key verifies the router handshake. Cached results never update the verification timestamp. A failed search offers an explicit return to the previous report, and reconnecting does not resubmit the question.
+
+SQLite is the primary counter. A signed HttpOnly receipt also records completed sponsored searches for the same visitor and IST date. If a replacement instance starts with an empty database, it can recover that count when the browser returns both cookies and the sponsor key is unchanged. Missing cookies, key rotation or an older receipt can prevent complete recovery. For durable quotas use persistent storage or a shared database. A receipt cannot restore personal sessions or cached research.
+
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/umangsingh0907-ui/AETHER-AI) uses the free Docker web service in `render.yaml`. Enter the sponsor key only in Render's secret field. Render supplies the public origin. The free instance can sleep and uses ephemeral storage, so restarts can reset daily counters and personal sessions. Keep an eye on the shared Produck balance.
 
 For Docker, use a Git LFS checkout with the full model. Build with `docker build -t aether .` and pass the public HTTPS origin and secrets at runtime. The container listens on port 7860 and uses /state for quota data. Mount persistent storage there to retain counts across rebuilds. Hugging Face Docker Spaces automatically supply the host. Use the direct HTTPS app URL for cookies and the standalone UI. A free Space can sleep and its local storage can reset.
@@ -105,6 +109,8 @@ Use **Auto** to try supported local problems first. **Local reasoning** keeps yo
 Local routines now also support ratios, arithmetic and weighted means, constant speed problems and short logical deductions. They use constrained English formats, including “All cats are mammals. Milo is a cat. Is Milo a mammal?” and “Divide 240 in the ratio 1:2:3”. Use explicit inputs and check the calculation steps. The base language model stays frozen during passage-ranking training.
 
 ### Research beyond answers. Explore consequences.
+
+Optional GPT output is constrained to source selection. Aether checks the returned text against each cited passage, with a narrow exception for simple count answers. Rejected output falls back to local ranking or the original excerpts. Even a verbatim passage can be irrelevant or omit context, so check the linked source before relying on it.
 
 Open a cited report and choose a reference claim. The Butterfly Effect Engine lets you rename three variables and adjust a starting percentage and two signed pass-through rates. A 20% change with −60% and 80% pass-through produces −12% and −9.6%. These values illustrate your assumptions. The tool does not infer causality from articles.
 
